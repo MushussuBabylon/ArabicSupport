@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ArabicSupport.Core;
 using ArabicSupport.Utils;
 using HarmonyLib;
@@ -32,6 +33,9 @@ namespace ArabicSupport.Patches
 
             try
             {
+                string original = label;
+                float boxHeight = rect.height;
+
                 // Text.WordWrap is off: the game wants ONE line here (buttons,
                 // architect menu tabs...). Wrapping it anyway made a second
                 // line that spilled over the text around it. Width 0 = no wrap.
@@ -40,10 +44,49 @@ namespace ArabicSupport.Patches
                     label = processed;
 
                 LabelRoom.Grow(ref rect, label);
+
+                if (Prefs.DevMode)
+                    ReportHiddenLines(original, label, rect.width, boxHeight);
             }
             catch (Exception ex)
             {
                 Log.ErrorOnce($"[Arabic Support] Widgets.Label failed: {ex}", 102783451);
+            }
+        }
+
+        private static readonly HashSet<int> reportedHidden = new HashSet<int>();
+
+        // Developer mode only. A label that was cut into lines although its box is one line high
+        // loses every line but the first (the game cuts the rest off). When that happens, say so in
+        // the log with the numbers that decided it, so the cause can be found without guessing.
+        private static void ReportHiddenLines(string original, string drawn, float boxWidth, float boxHeight)
+        {
+            try
+            {
+                if (ReferenceEquals(original, drawn) || drawn.IndexOf('\n') < 0)
+                    return;
+
+                float line = Text.LineHeightOf(Text.Font);
+                if (line <= 0f || boxHeight >= line * 1.5f)
+                    return;
+
+                // One report per text and font (the label is drawn again every frame).
+                if (!reportedHidden.Add(original.GetHashCode() * 31 + (int)Text.Font))
+                    return;
+
+                var settings = ArabicSupport.Settings.ArabicSupportMod.Settings;
+                int margin = settings != null ? settings.wrapMargin : 0;
+                float whole = Text.CalcSize(original).x;
+
+                Log.Warning(
+                    "[Arabic Support] This label was wrapped into several lines, but its box is only one line high, " +
+                    "so everything after the first line is cut off. " +
+                    $"Box: {boxWidth:0.##}px wide, {boxHeight:0.##}px high (one {Text.Font} line is {line:0.##}px). " +
+                    $"The whole text is {whole:0.##}px wide. Safety margin setting: {margin}px. Text: {original}");
+            }
+            catch (Exception)
+            {
+                // A diagnostic must never get in the way of drawing.
             }
         }
     }

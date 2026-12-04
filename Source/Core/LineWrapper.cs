@@ -63,7 +63,10 @@ namespace ArabicSupport.Core
             // does): don't break it. Adding up word widths can come out a
             // pixel wider than the real line, which split short labels that
             // the game sized to fit them (trait boxes, tabs) into two lines.
-            if (maxWidth > 0f && TextMeasurer.MeasureWidth(protectedResult.Text, placeholders) <= maxWidth)
+            // The test uses the box's real width: the safety margin is for the
+            // end of a line that must be broken, not for this decision (see
+            // WrapRules.FitWidth).
+            if (maxWidth > 0f && TextMeasurer.MeasureWidth(protectedResult.Text, placeholders) <= WrapRules.FitWidth(maxWidth))
                 maxWidth = 0f;
 
             if (maxWidth <= 0f)

@@ -278,9 +278,11 @@ namespace ArabicSupport.Settings
             for (int i = 0; i < ArabicSupportSettings.SlotCount; i++)
             {
                 string slotName = UiText.Raw(SlotKeys[i], SlotLabels[i]);
-                int gameSize = FontManager.GameSize(i);
-                Note(list, UiText.Get("ArabicSupport_SizeLine", "{0}: {1}px  (game: {2}px, offset {3})",
-                    slotName, gameSize + s.sizeOffsets[i], gameSize, Signed(s.sizeOffsets[i])));
+                // The sliders show the change from the mod's own default size and position, so they
+                // read 0 until the player moves them (see ArabicSupportSettings.BaseSizeOffset).
+                int defaultSize = FontManager.GameSize(i) + ArabicSupportSettings.BaseSizeOffset(i);
+                Note(list, UiText.Get("ArabicSupport_SizeLine", "{0}: {1}px  (default: {2}px, change {3})",
+                    slotName, defaultSize + s.sizeOffsets[i], defaultSize, Signed(s.sizeOffsets[i])));
                 s.sizeOffsets[i] = Mathf.RoundToInt(list.Slider(s.sizeOffsets[i], -6f, 12f));
 
                 if (verticalShift)

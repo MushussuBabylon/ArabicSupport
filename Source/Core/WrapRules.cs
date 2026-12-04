@@ -49,5 +49,31 @@ namespace ArabicSupport.Core
 
             return width;
         }
+
+        // Layout arithmetic in the game (a width worked out from a measured text, then cut
+        // back down to the label's own box) can leave a box a hair narrower than the text it was
+        // made for. This much is forgiven when asking whether a whole text fits on one line.
+        private const float FitSlack = 1f;
+
+        /// <summary>
+        /// The width up to which a whole text counts as fitting on ONE line, given the width the
+        /// wrapper uses for breaking lines (<see cref="EffectiveWidth"/>).
+        ///
+        /// The safety margin is meant for the end of a line that has to be broken. It must not
+        /// decide whether a line has to be broken at all: the game often sizes a box exactly to its
+        /// text (reward and trait boxes, tabs), and with the margin taken off, such a box looked too
+        /// narrow, the one-line text was split in two, and the box showed only the first line.
+        /// So the margin is given back here, plus <see cref="FitSlack"/>.
+        /// </summary>
+        public static float FitWidth(float effectiveWidth)
+        {
+            if (effectiveWidth <= 0f)
+                return 0f;
+
+            var s = Current;
+            int margin = s != null && s.wrapByPixels ? s.wrapMargin : 0;
+
+            return effectiveWidth + margin + FitSlack;
+        }
     }
 }
