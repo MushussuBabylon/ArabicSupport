@@ -8,11 +8,6 @@ namespace ArabicSupport.Settings
         public const string DefaultArabicFont = "Cairo-Bold";
         public const int SlotCount = 3;                   // GameFont.Tiny, Small, Medium
 
-        // Built-in vertical shift in pixels for Tiny, Small and Medium text. It is always applied and is not
-        // saved: it keeps backstories, traits and other labels on their line. The sliders in the Size tab
-        // are relative to it, so they start at 0 and only hold the player's own extra change.
-        public static readonly int[] BaseVerticalOffsets = { -5, -1, -4 };
-
         // Widest margin the settings window offers (see wrapMargin).
         public const int MaxWrapMargin = 16;
 
@@ -23,18 +18,24 @@ namespace ArabicSupport.Settings
         // 10 = V10: the default font was Cairo Bold, separate English fonts removed.
         // 11 = V11: the default font became El Messiri Bold.
         // 12 = V12: the default font became Cairo Bold again.
-        // 13 = V13: the vertical shifts -3/-2/-6 became built in; the sliders start at 0.
-        // 14 = V14: the built-in vertical shifts were retuned to -5/-1/-4.
-        private const int CurrentSettingsVersion = 14;
+        // 13 = V13: the default sizes and positions moved into the mod (BaseSizeOffsets, BaseVerticalOffsets).
+        //          The sliders hold the change from them, so saved values are converted once and nothing moves.
+        private const int CurrentSettingsVersion = 13;
         private int settingsVersion = CurrentSettingsVersion;
+
+        // The sizes and positions the mod starts with, in pixels relative to the game's own size of each
+        // GameFont (Tiny, Small, Medium). The settings window shows the CHANGE from these, so a fresh
+        // install, and "Reset font settings", read 0 everywhere.
+        private static readonly int[] BaseSizeOffsets = { 0, 0, -1 };
+        private static readonly int[] BaseVerticalOffsets = { -4, -1, -4 };
 
         public bool customFontEnabled = true;
         public string arabicFont = DefaultArabicFont;
 
-        // Pixel offsets relative to the game's own size for each GameFont.
+        // Change of the size from the default (BaseSizeOffsets), per GameFont. 0 = the default.
         public int[] sizeOffsets = new int[SlotCount];
 
-        // Extra vertical nudge (pixels) for labels, per GameFont, on top of BaseVerticalOffsets.
+        // Change of the vertical nudge (pixels) of labels from the default (BaseVerticalOffsets), per GameFont. 0 = the default.
         public int[] verticalOffsets = new int[SlotCount];
 
         public bool applyToTextFields = true;
@@ -69,13 +70,26 @@ namespace ArabicSupport.Settings
         // Give one-line Arabic labels room for the dots and tails below the baseline.
         public bool growLabelHeight = true;
 
-        public int GetSizeOffset(int slot) => slot >= 0 && slot < SlotCount ? sizeOffsets[slot] : 0;
-        // What is really applied: the built-in base plus the player's extra shift from the slider.
+        /// <summary>The default size change of a GameFont, in pixels from the game's own size.</summary>
+        public static int BaseSizeOffset(int slot) => slot >= 0 && slot < SlotCount ? BaseSizeOffsets[slot] : 0;
+
+        /// <summary>The default vertical nudge of a GameFont, in pixels.</summary>
+        public static int BaseVerticalOffset(int slot) => slot >= 0 && slot < SlotCount ? BaseVerticalOffsets[slot] : 0;
+
+        // What is really applied: the default plus the change made in the settings window.
+        // (Anything that draws or measures text uses these two, never the arrays.)
+        public int GetSizeOffset(int slot) => slot >= 0 && slot < SlotCount ? BaseSizeOffsets[slot] + sizeOffsets[slot] : 0;
         public int GetVerticalOffset(int slot) => slot >= 0 && slot < SlotCount ? BaseVerticalOffsets[slot] + verticalOffsets[slot] : 0;
 
-        private bool IsHandTunedOffsets(int tiny, int small, int medium)
+        // Settings saved before V13 hold the pixels themselves. Take the new defaults off them,
+        // so the same pixels are applied as before and the sliders show the change from the defaults.
+        private void ConvertToBaseOffsets()
         {
-            return verticalOffsets[0] == tiny && verticalOffsets[1] == small && verticalOffsets[2] == medium;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                sizeOffsets[i] -= BaseSizeOffsets[i];
+                verticalOffsets[i] -= BaseVerticalOffsets[i];
+            }
         }
 
         public void ResetFontSettings()
@@ -150,14 +164,10 @@ namespace ArabicSupport.Settings
                     arabicFont = DefaultArabicFont;
                 }
 
-                if (settingsVersion < 14 && (IsHandTunedOffsets(-3, -2, -6) || IsHandTunedOffsets(-2, 1, 2)))
-                {
-                    // Up to V13 these exact values were typed in by hand (-3/-2/-6 before the shifts were built in,
-                    // -2/+1/+2 on top of the old built-in ones) to reach what is now built in.
-                    // Keeping them would shift the text twice, so the sliders go back to 0.
-                    // Any other value the player chose stays as it is.
-                    verticalOffsets = new int[SlotCount];
-                }
+                // V12 or older -> V13: the offsets were absolute pixels (see ConvertToBaseOffsets).
+                if (settingsVersion < 13)
+                    ConvertToBaseOffsets();
+
                 settingsVersion = CurrentSettingsVersion;
             }
 

@@ -220,6 +220,10 @@ namespace ArabicSupport.Fonts
                     return;
                 }
 
+                // Every apply writes all offsets afresh, so nothing can stay "suspended" across one.
+                suspendDepth = 0;
+                liftedBy = null;
+
                 CaptureOriginals();
                 CaptureOriginalMetrics();
 
@@ -271,6 +275,9 @@ namespace ArabicSupport.Fonts
 
         private static void ApplyFont(Font font, ArabicSupportSettings settings)
         {
+            // The vertical offsets that end up on the label styles (see SuspendVerticalOffset).
+            appliedVertical = new int[ArabicSupportSettings.SlotCount];
+
             for (int g = 0; g < styleGroups.Length; g++)
             {
                 GUIStyle[] group = styleGroups[g];
@@ -304,6 +311,9 @@ namespace ArabicSupport.Fonts
                     s.contentOffset = isLabelGroup
                         ? o.ContentOffset + new Vector2(0f, settings.GetVerticalOffset(i))
                         : o.ContentOffset;
+
+                    if (isLabelGroup && i < appliedVertical.Length)
+                        appliedVertical[i] = settings.GetVerticalOffset(i);
                 }
             }
 
@@ -332,6 +342,95 @@ namespace ArabicSupport.Fonts
             }
 
             appliedFont = null;
+            appliedVertical = null;
+        }
+
+        // ------------------------------------------------------------------
+        // Labels that must not follow the "vertical offset" sliders.
+        //
+        // The sliders move all label text of one size up or down (the content
+        // offset of that size's label style). That is meant for words. The
+        // priority numbers of the Work tab are drawn with the same styles, so
+        // they would move with the words. Patch_WorkPriorityNumbers calls
+        // SuspendVerticalOffset right before such a number is drawn and
+        // ResumeVerticalOffset right after: in between, the label styles have
+        // the game's own offset again. Calls may nest (a cell that draws a box).
+
+        private static int[] appliedVertical;   // per slot: the vertical offset now on the label style (null = custom font off)
+        private static int[] liftedBy;          // per slot: the offset taken off while suspended (0 = style untouched)
+        private static int suspendDepth;
+
+        public static void SuspendVerticalOffset()
+        {
+            if (++suspendDepth > 1)
+                return;
+
+            try
+            {
+                int[] applied = appliedVertical;
+                if (applied == null || originals == null || styleGroups == null)
+                    return;
+
+                GUIStyle[] labels = styleGroups[0];
+                OriginalStyle[] original = originals[0];
+                if (labels == null || original == null)
+                    return;
+
+                if (liftedBy == null || liftedBy.Length != labels.Length)
+                    liftedBy = new int[labels.Length];
+
+                for (int i = 0; i < labels.Length && i < original.Length; i++)
+                {
+                    int shift = i < applied.Length ? applied[i] : 0;
+                    if (shift == 0 || labels[i] == null)
+                        continue;
+
+                    labels[i].contentOffset = original[i].ContentOffset;
+                    liftedBy[i] = shift;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce($"[Arabic Support] Could not keep priority numbers in place: {ex}", 102783471);
+            }
+        }
+
+        public static void ResumeVerticalOffset()
+        {
+            if (suspendDepth <= 0)
+            {
+                suspendDepth = 0;
+                return;
+            }
+
+            if (--suspendDepth > 0)
+                return;
+
+            try
+            {
+                if (liftedBy == null || originals == null || styleGroups == null)
+                    return;
+
+                GUIStyle[] labels = styleGroups[0];
+                OriginalStyle[] original = originals[0];
+                if (labels == null || original == null)
+                    return;
+
+                for (int i = 0; i < labels.Length && i < original.Length && i < liftedBy.Length; i++)
+                {
+                    int shift = liftedBy[i];
+                    if (shift == 0)
+                        continue;
+
+                    liftedBy[i] = 0;
+                    if (labels[i] != null)
+                        labels[i].contentOffset = original[i].ContentOffset + new Vector2(0f, shift);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce($"[Arabic Support] Could not restore the label offset after a priority number: {ex}", 102783472);
+            }
         }
 
         // Rasterise the common glyphs now, once, instead of one by one in the

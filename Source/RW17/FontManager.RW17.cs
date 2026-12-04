@@ -321,6 +321,10 @@ namespace ArabicSupport.Fonts
                     return;
                 }
 
+                // Every apply writes all offsets afresh, so nothing can stay "suspended" across one.
+                suspendDepth = 0;
+                liftedBy = null;
+
                 CaptureOriginalMetrics();
 
                 ArabicSupportSettings settings = ArabicSupportMod.Settings;
@@ -461,6 +465,8 @@ namespace ArabicSupport.Fonts
 
         private static void ApplyContentOffsets(ArabicSupportSettings settings)
         {
+            appliedVertical = null;
+
             if (!ResolveContentOffsets())
                 return;
 
@@ -477,15 +483,20 @@ namespace ArabicSupport.Fonts
                     }
                 }
 
+                var applied = new int[labelStyles.Length];
+
                 for (int i = 0; i < labelStyles.Length; i++)
                 {
                     if (labelStyles[i] == null)
                         continue;
 
                     Vector2 original = originalContentOffsets[i];
-                    var shifted = new Vector2(original.x, original.y + settings.GetVerticalOffset(i));
+                    applied[i] = settings.GetVerticalOffset(i);
+                    var shifted = new Vector2(original.x, original.y + applied[i]);
                     contentOffsetProperty.SetValue(labelStyles[i], shifted, null);
                 }
+
+                appliedVertical = applied;
             }
             catch (Exception ex)
             {
@@ -494,8 +505,90 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        // ------------------------------------------------------------------
+        // Labels that must not follow the "vertical offset" sliders.
+        //
+        // The sliders move all label text of one size up or down (the content
+        // offset of that size's label style). That is meant for words. The
+        // priority numbers of the Work tab are drawn with the same styles, so
+        // they would move with the words. Patch_WorkPriorityNumbers calls
+        // SuspendVerticalOffset right before such a number is drawn and
+        // ResumeVerticalOffset right after: in between, the label styles have
+        // the game's own offset again. Calls may nest (a cell that draws a box).
+
+        private static int[] appliedVertical;   // per slot: the vertical offset now on the label style (null = none applied)
+        private static int[] liftedBy;          // per slot: the offset taken off while suspended (0 = style untouched)
+        private static int suspendDepth;
+
+        public static void SuspendVerticalOffset()
+        {
+            if (++suspendDepth > 1)
+                return;
+
+            try
+            {
+                int[] applied = appliedVertical;
+                if (applied == null || originalContentOffsets == null || labelStyles == null || contentOffsetProperty == null)
+                    return;
+
+                if (liftedBy == null || liftedBy.Length != labelStyles.Length)
+                    liftedBy = new int[labelStyles.Length];
+
+                for (int i = 0; i < labelStyles.Length && i < applied.Length && i < originalContentOffsets.Length; i++)
+                {
+                    if (applied[i] == 0 || labelStyles[i] == null)
+                        continue;
+
+                    contentOffsetProperty.SetValue(labelStyles[i], originalContentOffsets[i], null);
+                    liftedBy[i] = applied[i];
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce($"[Arabic Support] Could not keep priority numbers in place: {ex}", 102783471);
+            }
+        }
+
+        public static void ResumeVerticalOffset()
+        {
+            if (suspendDepth <= 0)
+            {
+                suspendDepth = 0;
+                return;
+            }
+
+            if (--suspendDepth > 0)
+                return;
+
+            try
+            {
+                if (liftedBy == null || originalContentOffsets == null || labelStyles == null || contentOffsetProperty == null)
+                    return;
+
+                for (int i = 0; i < labelStyles.Length && i < liftedBy.Length && i < originalContentOffsets.Length; i++)
+                {
+                    int shift = liftedBy[i];
+                    if (shift == 0)
+                        continue;
+
+                    liftedBy[i] = 0;
+                    if (labelStyles[i] == null)
+                        continue;
+
+                    Vector2 original = originalContentOffsets[i];
+                    contentOffsetProperty.SetValue(labelStyles[i], new Vector2(original.x, original.y + shift), null);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.ErrorOnce($"[Arabic Support] Could not restore the label offset after a priority number: {ex}", 102783472);
+            }
+        }
+
         private static void RestoreContentOffsets()
         {
+            appliedVertical = null;
+
             if (originalContentOffsets == null || labelStyles == null || contentOffsetProperty == null)
                 return;
 
