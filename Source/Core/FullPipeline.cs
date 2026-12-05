@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using ArabicSupport.Caching;
+using ArabicSupport.TextInput;
 using ArabicSupport.Utils;
 using UnityEngine;
 using Verse;
@@ -100,17 +101,30 @@ namespace ArabicSupport.Core
                     continue;
                 }
 
+                // Shape and order the text before it is measured or wrapped:
+                // a line has to be broken by the width of the glyphs that will
+                // really be drawn, and the direction that comes out of the
+                // bidi pass decides which end of the paragraph the first line
+                // starts at. Visual translation text is returned untouched.
+                string normalized = DisplayText.Normalize(paragraph, out bool rightToLeft);
+
                 var protectedParagraph = new PlaceholderProtector.ProtectedText
                 {
-                    Text = paragraph,
+                    Text = normalized,
                     Placeholders = placeholders
                 };
 
-                LineWrapper.WrapResult wrapResult = LineWrapper.Wrap(protectedParagraph, maxWidth, font, carryState);
+                LineWrapper.WrapResult wrapResult = LineWrapper.Wrap(
+                    protectedParagraph, maxWidth, font, carryState, rightToLeft);
 
                 allLines.AddRange(wrapResult.Lines);
 
-                carryState = wrapResult.ExitTagState;
+                // Tag balance is a property of the logical paragraph, not of the
+                // order its characters ended up in, so the state that carries to
+                // the next paragraph comes from the original text.
+                carryState = string.Equals(normalized, paragraph, System.StringComparison.Ordinal)
+                    ? wrapResult.ExitTagState
+                    : PlaceholderProtector.AdvanceTagState(carryState, paragraph, placeholders);
             }
 
             return string.Join("\n", allLines);

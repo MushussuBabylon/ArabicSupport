@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using ArabicSupport.Caching;
 using ArabicSupport.Fonts;
+using ArabicSupport.TextInput;
 using UnityEngine;
 using Verse;
 
@@ -63,6 +64,7 @@ namespace ArabicSupport.Settings
         {
             Instance = this;
             Settings = GetSettings<ArabicSupportSettings>();
+            DisplayText.MirrorAffixesEnabled = Settings.mirrorRuntimeAffixes;
             FontManager.RequestApply();
         }
 
@@ -72,6 +74,7 @@ namespace ArabicSupport.Settings
         {
             base.WriteSettings();
             catalogRefreshed = false;
+            DisplayText.MirrorAffixesEnabled = Settings.mirrorRuntimeAffixes;
             TextCaches.ClearProcessed();
             FontManager.RequestApply();
         }
@@ -112,6 +115,7 @@ namespace ArabicSupport.Settings
 
                 string before = Snapshot(s);
                 string wrapBefore = WrapSnapshot(s);
+                bool affixesBefore = s.mirrorRuntimeAffixes;
 
                 // Always-visible way out, above the tabs.
                 Text.Font = GameFont.Small;
@@ -146,6 +150,13 @@ namespace ArabicSupport.Settings
                 // A wrapping option changed: wrapped labels in the cache are stale.
                 if (WrapSnapshot(s) != wrapBefore)
                     TextCaches.ClearProcessed();
+
+                // The dash/colon option changes the text itself, which the measuring cache also holds.
+                if (s.mirrorRuntimeAffixes != affixesBefore)
+                {
+                    DisplayText.MirrorAffixesEnabled = s.mirrorRuntimeAffixes;
+                    TextCaches.ClearAll();
+                }
             }
             catch (System.Exception ex)
             {
@@ -332,6 +343,18 @@ namespace ArabicSupport.Settings
                 UiText.Get("ArabicSupport_GrowLabelHeight_Tip",
                     "Makes a one-line label a few pixels taller when it needs it, so the dots under a final yeh " +
                     "and the tails of reh, waw and qaf are not cut off."));
+
+            list.CheckboxLabeled(UiText.Get("ArabicSupport_RightAlignArabic", "Right-align Arabic text"), ref s.rightAlignArabic,
+                UiText.Get("ArabicSupport_RightAlignArabic_Tip",
+                    "Puts Arabic text against the right edge of its label instead of the left, the way a " +
+                    "right-to-left interface normally reads. This moves text inside the game's own windows, " +
+                    "so leave it off if a window looks better the way it is."));
+
+            list.CheckboxLabeled(UiText.Get("ArabicSupport_MirrorAffixes", "Mirror dashes and colons added by the game"), ref s.mirrorRuntimeAffixes,
+                UiText.Get("ArabicSupport_MirrorAffixes_Tip",
+                    "The game builds some lines while it runs, such as the starting items of a scenario and headings that end " +
+                    "in a colon. This puts the dash at the right end of an Arabic line and the colon at its left end, where they " +
+                    "belong in a right-to-left line. Turn it off if a line looks wrong."));
 
             if (list.ButtonText(UiText.Get("ArabicSupport_ResetLayoutSettings", "Reset layout options")))
                 s.ResetLayoutSettings();

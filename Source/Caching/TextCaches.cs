@@ -22,6 +22,7 @@ namespace ArabicSupport.Caching
         public static void ClearAll()
         {
             ProcessedTextCache.Clear();
+            NormalizedTextCache.Clear();
             TextMeasurer.ClearCache();
             LineWrapper.ClearCache();
         }

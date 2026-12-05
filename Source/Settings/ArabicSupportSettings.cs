@@ -70,6 +70,15 @@ namespace ArabicSupport.Settings
         // Give one-line Arabic labels room for the dots and tails below the baseline.
         public bool growLabelHeight = true;
 
+        // Put right-to-left text against the right edge of its label. A layout
+        // pass, so it is off unless the player asks for it.
+        public bool rightAlignArabic = false;
+
+        // Put the dash of a list entry and the closing colon of a heading where a right-to-left
+        // line has them. The game adds both at run time, in left-to-right order (see
+        // DisplayText.MirrorRuntimeAffixes). On by default: it fixes lines that are wrong without it.
+        public bool mirrorRuntimeAffixes = true;
+
         /// <summary>The default size change of a GameFont, in pixels from the game's own size.</summary>
         public static int BaseSizeOffset(int slot) => slot >= 0 && slot < SlotCount ? BaseSizeOffsets[slot] : 0;
 
@@ -110,6 +119,8 @@ namespace ArabicSupport.Settings
             splitWideWords = true;
             wrapMargin = 0;
             growLabelHeight = true;
+            rightAlignArabic = false;
+            mirrorRuntimeAffixes = true;
         }
 
         public void ResetToGameFont()
@@ -137,6 +148,7 @@ namespace ArabicSupport.Settings
             Scribe_Values.Look(ref splitWideWords, "splitWideWords", true);
             Scribe_Values.Look(ref wrapMargin, "wrapMargin", 0);
             Scribe_Values.Look(ref growLabelHeight, "growLabelHeight", true);
+            Scribe_Values.Look(ref mirrorRuntimeAffixes, "mirrorRuntimeAffixes", true);
 
             if (sizeOffsets == null || sizeOffsets.Length != SlotCount) sizeOffsets = new int[SlotCount];
             if (verticalOffsets == null || verticalOffsets.Length != SlotCount) verticalOffsets = new int[SlotCount];

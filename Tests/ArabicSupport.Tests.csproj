@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests for the text engine. These run on plain .NET, without RimWorld or
+    Unity: everything under test here is pure string code.
+
+      dotnet run            run the test suite
+      dotnet run compare    read strings from stdin, print the visual order
+                            of each (used to check the engine against a
+                            reference implementation)
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>ArabicSupport.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\Source\TextInput\BidiData.cs" Link="BidiData.cs" />
+    <Compile Include="..\Source\TextInput\UnicodeBidi.cs" Link="UnicodeBidi.cs" />
+    <Compile Include="..\Source\TextInput\ArabicTextEngine.cs" Link="ArabicTextEngine.cs" />
+    <Compile Include="..\Source\TextInput\DisplayText.cs" Link="DisplayText.cs" />
+    <Compile Include="..\Source\Utils\ArabicDetector.cs" Link="ArabicDetector.cs" />
+    <Compile Include="..\Source\Caching\GenerationalCache.cs" Link="GenerationalCache.cs" />
+  </ItemGroup>
+
+</Project>
