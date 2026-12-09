@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using ArabicSupport.Caching;
+using ArabicSupport.Utils;
 using ArabicSupport.Core;
 using ArabicSupport.Settings;
 using HarmonyLib;
@@ -554,6 +555,9 @@ namespace ArabicSupport.Fonts
             ProcessedTextCache.Clear();
             TextMeasurer.ClearCache();
             LineWrapper.ClearCache();
+
+            // The game remembers label sizes measured with the old font too.
+            GameTextCaches.Reset();
         }
 
         // ------------------------------------------------------------------

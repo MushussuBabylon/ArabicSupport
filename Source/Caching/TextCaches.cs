@@ -1,4 +1,5 @@
 using ArabicSupport.Core;
+using ArabicSupport.Utils;
 
 namespace ArabicSupport.Caching
 {
@@ -16,14 +17,19 @@ namespace ArabicSupport.Caching
         public static void ClearProcessed()
         {
             ProcessedTextCache.Clear();
+
+            // Label sizes the game measured from the old text are stale as well.
+            GameTextCaches.Reset();
         }
 
         /// <summary>Forget everything: wrapped labels, measured widths and space widths.</summary>
         public static void ClearAll()
         {
             ProcessedTextCache.Clear();
+            NormalizedTextCache.Clear();
             TextMeasurer.ClearCache();
             LineWrapper.ClearCache();
+            GameTextCaches.Reset();
         }
     }
 }

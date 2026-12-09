@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using ArabicSupport.Caching;
 using ArabicSupport.Fonts;
+using ArabicSupport.TextInput;
 using UnityEngine;
 using Verse;
 
@@ -44,14 +45,17 @@ namespace ArabicSupport.Settings
             "\uFEAE\uFEF4\uFE92\uFEDC\uFEDF\uFE8D \uFEE1\uFEEE\uFEA0\uFEEC\uFEDF\uFE8D \uFEE6\uFEE3 \uFE93\uFEAE\uFEE4\uFECC\uFE98\uFEB4\uFEE4\uFEDF\uFE8D " +
             "Randall Elliott \uFEAC\uFED8\uFEE7\uFE83";
 
-        // The window is split into tabs, drawn with the game's own tab bar.
-        private enum Tab { Font, Size, Layout, Typing, Preview, Tools }
+        // The window is split into three tabs, drawn with the game's own tab bar:
+        //   Font   - the custom font, and the size and position of its text
+        //   Layout - line wrapping, room for dots and tails, dashes/colons/brackets
+        //   Typing - Arabic typing in text boxes, the preview, and the tools
+        private enum Tab { Font, Layout, Typing }
 
-        private const int TabCount = 6;
+        private const int TabCount = 3;
 
         private Tab tab = Tab.Font;
         private readonly Vector2[] scrolls = new Vector2[TabCount];
-        private readonly float[] contentHeights = { 900f, 900f, 900f, 900f, 900f, 900f };
+        private readonly float[] contentHeights = { 900f, 900f, 900f };
         private string typingTest = "";
         private int seenApplyCount = -1;
         private bool catalogRefreshed;
@@ -63,6 +67,7 @@ namespace ArabicSupport.Settings
         {
             Instance = this;
             Settings = GetSettings<ArabicSupportSettings>();
+            DisplayText.MirrorAffixesEnabled = Settings.mirrorRuntimeAffixes;
             FontManager.RequestApply();
         }
 
@@ -72,6 +77,7 @@ namespace ArabicSupport.Settings
         {
             base.WriteSettings();
             catalogRefreshed = false;
+            DisplayText.MirrorAffixesEnabled = Settings.mirrorRuntimeAffixes;
             TextCaches.ClearProcessed();
             FontManager.RequestApply();
         }
@@ -112,12 +118,31 @@ namespace ArabicSupport.Settings
 
                 string before = Snapshot(s);
                 string wrapBefore = WrapSnapshot(s);
+                bool affixesBefore = s.mirrorRuntimeAffixes;
 
                 // Always-visible way out, above the tabs.
                 Text.Font = GameFont.Small;
                 Rect resetRect = new Rect(inRect.x, inRect.y, Mathf.Min(260f, inRect.width), 30f);
                 if (Widgets.ButtonText(resetRect, UiText.Get("ArabicSupport_ResetToGameFont", "Use the game font (reset)")))
                     s.ResetToGameFont();
+
+                // Right-to-left alignment is the setting most people look for, so it sits here, above
+                // the tabs, where it is on screen whichever tab is open (at the right edge, the side an
+                // Arabic reader starts from).
+                float alignWidth = Mathf.Min(380f, inRect.width - resetRect.width - 16f);
+                if (alignWidth >= 160f)
+                {
+                    Rect alignRect = new Rect(inRect.xMax - alignWidth, inRect.y, alignWidth, 30f);
+                    string alignLabel = UiText.Get("ArabicSupport_RightAlignArabic", "Right-align Arabic text");
+                    string alignTip = UiText.Get("ArabicSupport_RightAlignArabic_Tip",
+                        "Puts Arabic paragraphs (text of more than one line) against the right edge of their box, and the " +
+                        "labels of radio buttons, check boxes and tab buttons against the box they belong to. A label of " +
+                        "one line anywhere else stays where the game puts it. The game's windows were drawn for text that " +
+                        "starts on the left, so turn this off if a window looks wrong.");
+
+                    Widgets.CheckboxLabeled(alignRect, alignLabel, ref s.rightAlignArabic);
+                    TooltipHandler.TipRegion(alignRect, alignTip);
+                }
 
                 // The tab bar is drawn by the game just above the rectangle it is given.
                 const float tabBarHeight = 32f;
@@ -146,6 +171,13 @@ namespace ArabicSupport.Settings
                 // A wrapping option changed: wrapped labels in the cache are stale.
                 if (WrapSnapshot(s) != wrapBefore)
                     TextCaches.ClearProcessed();
+
+                // The dash/colon option changes the text itself, which the measuring cache also holds.
+                if (s.mirrorRuntimeAffixes != affixesBefore)
+                {
+                    DisplayText.MirrorAffixesEnabled = s.mirrorRuntimeAffixes;
+                    TextCaches.ClearAll();
+                }
             }
             catch (System.Exception ex)
             {
@@ -171,12 +203,9 @@ namespace ArabicSupport.Settings
         {
             var tabs = new List<TabRecord>
             {
-                MakeTab(Tab.Font, UiText.Get("ArabicSupport_Header_CustomFont", "Custom font")),
-                MakeTab(Tab.Size, UiText.Get("ArabicSupport_Tab_Size", "Size")),
-                MakeTab(Tab.Layout, UiText.Get("ArabicSupport_Tab_Layout", "Layout")),
-                MakeTab(Tab.Typing, UiText.Get("ArabicSupport_Header_Typing", "Typing")),
-                MakeTab(Tab.Preview, UiText.Get("ArabicSupport_Header_Preview", "Preview")),
-                MakeTab(Tab.Tools, UiText.Get("ArabicSupport_Tab_Tools", "Tools"))
+                MakeTab(Tab.Font, UiText.Get("ArabicSupport_Tab_FontSize", "Font and size")),
+                MakeTab(Tab.Layout, UiText.Get("ArabicSupport_Tab_Layout", "Lines and punctuation")),
+                MakeTab(Tab.Typing, UiText.Get("ArabicSupport_Tab_TypingTools", "Typing, preview and tools"))
             };
 
             TabDrawer.DrawTabs(menu, tabs);
@@ -192,18 +221,17 @@ namespace ArabicSupport.Settings
             switch (shown)
             {
                 case Tab.Font: DrawFontTab(list, s); break;
-                case Tab.Size: DrawSizeTab(list, s); break;
                 case Tab.Layout: DrawLayoutTab(list, s); break;
                 case Tab.Typing: DrawTypingTab(list, s); break;
-                case Tab.Preview: DrawPreviewTab(list); break;
-                case Tab.Tools: DrawToolsTab(list); break;
             }
         }
 
-        // ---- Font ------------------------------------------------------------------------------
+        // ---- Font, size and position -----------------------------------------------------------
 
         private void DrawFontTab(Listing_Standard list, ArabicSupportSettings s)
         {
+            Header(list, UiText.Get("ArabicSupport_Header_CustomFont", "Custom font"));
+
             list.CheckboxLabeled(UiText.Get("ArabicSupport_UseCustomFont", "Use a custom font"), ref s.customFontEnabled,
                 UiText.Get("ArabicSupport_UseCustomFont_Tip", "Replace RimWorld's UI font with the font chosen below."));
 
@@ -255,18 +283,15 @@ namespace ArabicSupport.Settings
                     "Draws all Arabic and English letters once when the font is applied, so the game " +
                     "doesn't stutter the first time a new letter appears."));
 #endif
+
+            // Sizes and positions belong to the custom font, so they come after it on the same tab
+            // (and, like the options above, only while the custom font is on).
+            list.Gap(12f);
+            DrawSizeSection(list, s);
         }
 
-        // ---- Size and position -----------------------------------------------------------------
-
-        private void DrawSizeTab(Listing_Standard list, ArabicSupportSettings s)
+        private void DrawSizeSection(Listing_Standard list, ArabicSupportSettings s)
         {
-            if (!s.customFontEnabled)
-            {
-                Note(list, UiText.Get("ArabicSupport_SizeNeedsFont", "Turn on the custom font to change sizes and positions."));
-                return;
-            }
-
             Header(list, UiText.Get("ArabicSupport_Header_SizePosition", "Size and position"));
 
             bool verticalShift = true;
@@ -297,7 +322,7 @@ namespace ArabicSupport.Settings
                 s.ResetFontSettings();
         }
 
-        // ---- Layout: line wrapping and label height --------------------------------------------
+        // ---- Lines and punctuation: line wrapping, label height, dashes/colons/brackets ----------
 
         private void DrawLayoutTab(Listing_Standard list, ArabicSupportSettings s)
         {
@@ -333,13 +358,34 @@ namespace ArabicSupport.Settings
                     "Makes a one-line label a few pixels taller when it needs it, so the dots under a final yeh " +
                     "and the tails of reh, waw and qaf are not cut off."));
 
-            if (list.ButtonText(UiText.Get("ArabicSupport_ResetLayoutSettings", "Reset layout options")))
+            list.CheckboxLabeled(UiText.Get("ArabicSupport_MirrorAffixes", "Mirror dashes, colons and brackets added by the game"), ref s.mirrorRuntimeAffixes,
+                UiText.Get("ArabicSupport_MirrorAffixes_Tip",
+                    "The game builds some lines while it runs, such as the starting items of a scenario, headings that end in a colon, " +
+                    "\"name: value\" lines and \"name (extra)\" lines. This moves the dash to the right end of an Arabic line, puts the value " +
+                    "at the left end with the colon beside the name, and moves a bracket group to the left end, where they belong in a " +
+                    "right-to-left line. Turn it off if a line looks wrong."));
+
+            if (list.ButtonText(UiText.Get("ArabicSupport_ResetLayoutSettings", "Reset these options")))
                 s.ResetLayoutSettings();
         }
 
-        // ---- Typing ----------------------------------------------------------------------------
+        // ---- Typing, preview and tools ---------------------------------------------------------
 
         private void DrawTypingTab(Listing_Standard list, ArabicSupportSettings s)
+        {
+            Header(list, UiText.Get("ArabicSupport_Header_Typing", "Typing"));
+            DrawTypingSection(list, s);
+
+            list.Gap(12f);
+            Header(list, UiText.Get("ArabicSupport_Header_Preview", "Preview"));
+            DrawPreviewSection(list);
+
+            list.Gap(12f);
+            Header(list, UiText.Get("ArabicSupport_Header_Tools", "Tools"));
+            DrawToolsSection(list);
+        }
+
+        private void DrawTypingSection(Listing_Standard list, ArabicSupportSettings s)
         {
             list.CheckboxLabeled(UiText.Get("ArabicSupport_TextInputFix", "Arabic typing in text boxes"), ref s.textInputFix,
                 UiText.Get("ArabicSupport_TextInputFix_Tip",
@@ -350,9 +396,7 @@ namespace ArabicSupport.Settings
             typingTest = Widgets.TextField(list.GetRect(Text.LineHeightOf(GameFont.Small) + 8f), typingTest ?? "");
         }
 
-        // ---- Preview ---------------------------------------------------------------------------
-
-        private void DrawPreviewTab(Listing_Standard list)
+        private void DrawPreviewSection(Listing_Standard list)
         {
             Note(list, FontManager.Status);
 
@@ -387,9 +431,7 @@ namespace ArabicSupport.Settings
             Text.Font = keep;
         }
 
-        // ---- Tools -----------------------------------------------------------------------------
-
-        private void DrawToolsTab(Listing_Standard list)
+        private void DrawToolsSection(Listing_Standard list)
         {
             Note(list, UiText.Get("ArabicSupport_ClearCaches_Help",
                 "Forgets every wrapped and measured text; the game rebuilds them as it draws. " +

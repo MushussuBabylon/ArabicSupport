@@ -6,8 +6,9 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Gives a one-line Arabic label enough height for the dots and tails that
-    /// hang below the baseline.
+    /// Gives an Arabic label enough height for the dots and tails that hang below
+    /// the baseline, and a label that wrapped into one line too many the line it
+    /// needs.
     ///
     /// The game cuts a label's text off at the bottom edge of the rectangle the
     /// label was given, and many of those rectangles were sized for the game's
@@ -53,16 +54,22 @@ namespace ArabicSupport.Patches
 
         private static void GrowCore(ref Rect rect, string drawnText)
         {
-            // Several lines: the caller sized the box for them (and may want the rest cut off).
-            if (string.IsNullOrEmpty(drawnText) || drawnText.IndexOf('\n') >= 0)
+            if (string.IsNullOrEmpty(drawnText))
                 return;
 
             float line = Text.LineHeightOf(Text.Font);
             if (line <= 0f || rect.height < line * 0.5f)
                 return;
 
-            float extra = line + Mathf.Ceil(line * Margin) - rect.height;
+            int lines = LabelLayout.CountLines(drawnText);
+            float extra = lines * line + Mathf.Ceil(line * Margin) - rect.height;
             if (extra <= 0f)
+                return;
+
+            // Several lines: a label that is only one line short (a long caption that wrapped in a
+            // box made for one line) is given the missing line, otherwise the game cuts it off.
+            // A label that is more than a line short was sized to be cut off on purpose.
+            if (lines > 1 && extra > line * 1.05f)
                 return;
 
             switch (Text.Anchor)

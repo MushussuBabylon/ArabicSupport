@@ -27,6 +27,7 @@
 
 - **التفاف صحيح للأسطر:** يقيس المود عرض النص الفعلي، فتنكسر الأسطر العربية بالترتيب الصحيح. ويبقى الاسم الإنجليزي (مثل اسم أحد المستعمرين) داخل الجملة العربية على سطر واحد.
 - **الحركات في مكانها:** الفتحة والتنوين والشدة وغيرها تظهر فوق حروفها.
+- **نص عربي من أي مصدر:** إن وصل النص إلى اللعبة بحروف عربية عادية غير مشكّلة، يربطها المود ويرتبها وفق خوارزمية يونيكود للاتجاهين قبل تقسيمها إلى أسطر، فتظهر صحيحة سواء جاءت من ملف ترجمة أو من مود آخر.
 - **الكتابة بالعربية:** اكتب بالعربية في أسماء المستعمرين والحيوانات ومربعات البحث ونوافذ إعادة التسمية. تُربط الحروف وتُرتب أثناء الكتابة، وتعثر مربعات البحث على الكلمات العربية.
 - **خطوط عربية جاهزة:** عشرة خطوط عريضة، والخط الافتراضي هو **Cairo Bold**. يمكنك تغييره من إعدادات المود أو إضافة خطوط أخرى.
 - **لا تنقطع النقاط والذيول:** لكل خط ارتفاع سطر مضبوط، حتى لا تُقص نقطتا الياء ولا ذيول الراء والواو والقاف.
@@ -123,6 +124,7 @@
 ## What does it do?
 
 - **Correct line wrapping:** the mod measures the real width of the text, so Arabic lines break in the right order. An English name inside an Arabic sentence (such as a colonist's name) stays on one line.
+- **Arabic from any source:** text that reaches the game as plain Arabic letters is joined and ordered by the Unicode bidirectional algorithm before it is wrapped, so it reads correctly whether it came from a translation file or another mod.
 - **Harakat in the right place:** fatha, tanween, shadda and the rest sit on top of their letters.
 - **Typing in Arabic:** type Arabic in colonist and animal names, search boxes and rename windows. Letters are joined and ordered as you type, and search boxes find Arabic words.
 - **Ready-made Arabic fonts:** ten bold fonts, with **Cairo Bold** as the default. Change it in the mod settings, or add more fonts.
@@ -163,12 +165,9 @@ Open *Options → Mod settings → Arabic Support*. The defaults work well for m
 
 | Tab | What you can change |
 |---|---|
-| Custom font | Pick the font, and place harakat on their letters |
-| Size | Font size and vertical position |
-| Layout | Line wrapping, keeping English words together, cutting very long words, room for dots and tails |
-| Typing | Turn Arabic typing on, with a box to try it |
-| Preview | See the font and the text wrapping before you close the window |
-| Tools | Clear the text cache if some text still looks wrong |
+| Font and size | Pick the font, place harakat on their letters, and set the font size and vertical position |
+| Lines and punctuation | Line wrapping, keeping English words together, cutting very long words, room for dots and tails, and the dashes, colons and brackets the game adds |
+| Typing, preview and tools | Turn Arabic typing on (with a box to try it), see the font and the text wrapping before you close the window, and clear the text cache if some text still looks wrong |
 
 ---
 

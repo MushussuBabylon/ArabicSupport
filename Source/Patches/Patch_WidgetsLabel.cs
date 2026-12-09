@@ -45,6 +45,10 @@ namespace ArabicSupport.Patches
 
                 LabelRoom.Grow(ref rect, label);
 
+                // A label that wrapped into lines its box has no room for is centred on the box and
+                // runs over its top and bottom; at the top of a window the first line would be cut off.
+                rect = LabelLayout.KeepInsideClipVertically(rect);
+
                 if (Prefs.DevMode)
                     ReportHiddenLines(original, label, rect.width, boxHeight);
             }

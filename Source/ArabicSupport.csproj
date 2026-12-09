@@ -11,12 +11,16 @@
     ordering code) is part of both builds; only the Harmony patches that hook
     the text fields differ: Source\Patches\Patch_TextInput.cs for 1.5 / 1.6,
     Source\RW17\Patch_TextInput.RW17.cs for 1.7 (it treats the game's text
-    editor object as optional). See Docs\RimWorld-1.7.md. Which folder the game
+    editor object as optional). Which folder the game
     loads for which version is decided by LoadFolders.xml in the mod's root.
 
-    There is no reference package for RimWorld 1.7 yet, so both builds compile
-    against the 1.6 reference assemblies; everything that only exists in 1.7 is
-    reached by reflection (Source\RW17\WaylithFonts.cs).
+    1.5 / 1.6 compile as net472 against the 1.6 reference assemblies and
+    Harmony 2.4. 1.7 compiles as net10.0 against the 1.7 reference package
+    (Krafs.Rimworld.Ref 1.7, still a prerelease) and Harmony 3, as the RimWorld
+    wiki's "RimWorld 1.7 Mod Updates" page asks for. Anything that only exists
+    in 1.7 is still reached by reflection (Source\RW17\WaylithFonts.cs).
+    Restore and build the 1.7 configuration in one command (dotnet build -c
+    Release17): its packages and target framework differ from the others.
   -->
 
   <PropertyGroup>
@@ -32,6 +36,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release17'">
+    <TargetFramework>net10.0</TargetFramework>
     <DefineConstants>$(DefineConstants);RW17</DefineConstants>
     <Optimize>true</Optimize>
     <OutputPath>..\1.7\Assemblies\</OutputPath>
@@ -48,9 +53,16 @@
     <Compile Remove="RW17\**" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- Compile-time references only: the game and the Harmony mod supply the real assemblies at run time. -->
+  <ItemGroup Condition="'$(Configuration)' != 'Release17'">
     <PackageReference Include="Krafs.Rimworld.Ref" Version="1.6.*" />
-    <PackageReference Include="Lib.Harmony" Version="2.3.*" ExcludeAssets="runtime" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.*" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- "-*" lets the floating version pick a prerelease: both of these are prereleases at the time of writing. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release17'">
+    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.*-*" />
+    <PackageReference Include="Lib.Harmony" Version="3.*-*" ExcludeAssets="runtime" />
   </ItemGroup>
 
 </Project>

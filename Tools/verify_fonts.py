@@ -367,7 +367,6 @@ TEXT_SUFFIXES = {".md", ".xml", ".json", ".yml", ".yaml", ".py", ".cs", ".csproj
 STALE = [
     (re.compile(r"ExtraFonts"), "the folder is now FontLibrary"),
     (re.compile(r"FontSources/Licenses|FontSources\\Licenses"), "licenses moved to Licenses/ and FontLibrary/Licenses/"),
-    (re.compile(r"(?<![A-Za-z/])docs[/\\]RimWorld"), "docs/ is now Docs/"),
     (re.compile(r"Fonts/fonts\.json|FontSources/fonts\.json"), "configuration moved to Config/"),
     # present-tense claims only: "the default font is El Messiri Bold", "El Messiri Bold is the default"; "was the default" is history
     (re.compile(r"default(?: font)?\s*(?:is|=|:)\s*[*\"]*El[ -]?Messiri|El[ -]?Messiri[ -]Bold\s+(?:is|stays|remains)\s+(?:still\s+)?(?:the\s+|its\s+|used\s+by\s+)?(?:mod's\s+)?default|الافتراضي\s*[:=]?\s*(?:هو\s*)?[*\"]*El[ -]?Messiri|El Messiri Bold \(?used by default|El Messiri Bold \(default\)", re.I), "the default font is Cairo Bold"),
@@ -407,7 +406,7 @@ def references():
         return anchors[path]
 
     broken = []
-    pages = list(ROOT.glob("*.md")) + list((ROOT / "Docs").glob("*.md")) + [ROOT / "FontLibrary" / "README.md"]
+    pages = list(ROOT.glob("*.md")) + [ROOT / "FontLibrary" / "README.md"]
     for p in pages:
         text = re.sub(r"```.*?```", "", p.read_text(encoding="utf-8"), flags=re.S)
         for m in re.finditer(r"\]\(([^)#\s]*)(?:#([^)\s]*))?\)", text):
@@ -447,7 +446,7 @@ def references():
     # workflow
     wf = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
     missing = []
-    for tok in sorted(set(re.findall(r"(?<![\w./-])((?:Config|Fonts|Licenses|FontSources|FontLibrary|Tools|Source|About|Docs)/[\w./*\[\]-]*)", wf))):
+    for tok in sorted(set(re.findall(r"(?<![\w./-])((?:Config|Fonts|Licenses|FontSources|FontLibrary|Tools|Source|About)/[\w./*\[\]-]*)", wf))):
         probe = tok.rstrip("/.")
         if "*" in probe:
             if not list(ROOT.glob(probe)):

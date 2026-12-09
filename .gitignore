@@ -11,3 +11,5 @@ ModPackage/
 # Python caches written when the scripts in Tools/ run
 __pycache__/
 *.pyc
+Tests/bin/
+Tests/obj/

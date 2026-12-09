@@ -26,7 +26,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore dependencies
         run: dotnet restore Source/ArabicSupport.csproj
@@ -36,19 +36,21 @@ jobs:
         run: dotnet build Source/ArabicSupport.csproj -c Release --no-restore
 
       # RimWorld 1.7 (Waylith engine)  ->  1.7/Assemblies/ArabicSupport.dll
-      # The 1.7 code (Source/RW17) has never been compiled outside this workflow. If it has an error, the run still
-      # builds and uploads everything else (the 1.5 / 1.6 DLL, the checks, the mod folder) and only then ends red
-      # ("Fail the run if the 1.7 build failed" below), so a 1.7 typo never blocks the 1.5 / 1.6 build.
+      # 1.7 is net10.0 against the 1.7 reference package and Harmony 3 (see the comment in Source/ArabicSupport.csproj),
+      # so it does its own restore here: no --no-restore. The 1.7 setup is new and has never been compiled outside this
+      # workflow. If it has an error (a compiler error or a package that cannot be restored), the run still builds and
+      # uploads everything else (the 1.5 / 1.6 DLL, the checks, the mod folder) and only then ends red
+      # ("Fail the run if the 1.7 build failed" below), so a 1.7 problem never blocks the 1.5 / 1.6 build.
       - name: Build for RimWorld 1.7
         id: build17
         continue-on-error: true
-        run: dotnet build Source/ArabicSupport.csproj -c Release17 --no-restore
+        run: dotnet build Source/ArabicSupport.csproj -c Release17
 
       # Python is always needed: Tools/verify_fonts.py checks the finished project (fonts, configuration, references).
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install font tools
         run: pip install fonttools pillow

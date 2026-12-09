@@ -36,7 +36,8 @@ namespace ArabicSupport.Core
             float maxWidth,
             List<PlaceholderProtector.OpenTag> enteringTagState)
         {
-            return Wrap(protectedResult, maxWidth, enteringTagState, WrapRules.KeepLatinRuns, WrapRules.SplitWideWords);
+            return Wrap(protectedResult, maxWidth, enteringTagState,
+                WrapRules.KeepLatinRuns, WrapRules.SplitWideWords, true);
         }
 
         public static WrapResult Wrap(
@@ -44,7 +45,8 @@ namespace ArabicSupport.Core
             float maxWidth,
             List<PlaceholderProtector.OpenTag> enteringTagState,
             bool keepLatinRuns,
-            bool splitWideWords)
+            bool splitWideWords,
+            bool rightToLeft)
         {
             enteringTagState = enteringTagState ?? PlaceholderProtector.EmptyState();
 
@@ -88,7 +90,9 @@ namespace ArabicSupport.Core
 
             string[] words = protectedResult.Text.Split(' ');
 
-            if (keepLatinRuns)
+            // A Latin run only needs holding together when lines are read from
+            // the right; left-to-right wrapping reads it in its own order.
+            if (keepLatinRuns && rightToLeft)
                 words = LatinRunGlue.Glue(words);
 
             var stateBefore = new List<PlaceholderProtector.OpenTag>[words.Length];
@@ -115,45 +119,65 @@ namespace ArabicSupport.Core
 
             var lines = new List<string>();
 
-            int i2 = words.Length - 1;
-
-            while (i2 >= 0)
+            if (rightToLeft)
             {
-                // Only the first word of a line can be wider than the line: every
-                // other word was accepted because it fit next to the ones before it.
-                if (splitWideWords && wordWidths[i2] > maxWidth)
-                    SplitWideWord(words, wordWidths, stateBefore, stateAfter, i2, maxWidth, placeholders, lines);
-
-                int segEnd = i2;
-                int segStart = i2;
-
-                float width = wordWidths[i2];
-                i2--;
+                // The first line of a right-to-left paragraph is at the right
+                // end of the visual string, so its words are taken from the end.
+                int i2 = words.Length - 1;
 
                 while (i2 >= 0)
                 {
-                    float candidate = width + spaceWidth + wordWidths[i2];
-                    if (candidate > maxWidth)
-                        break;
+                    // Only the first word of a line can be wider than the line: every
+                    // other word was accepted because it fit next to the ones before it.
+                    if (splitWideWords && wordWidths[i2] > maxWidth)
+                        SplitWideWord(words, wordWidths, stateBefore, stateAfter, i2, maxWidth, placeholders, lines);
 
-                    width = candidate;
-                    segStart = i2;
+                    int segEnd = i2;
+                    int segStart = i2;
+
+                    float width = wordWidths[i2];
                     i2--;
+
+                    while (i2 >= 0)
+                    {
+                        float candidate = width + spaceWidth + wordWidths[i2];
+                        if (candidate > maxWidth)
+                            break;
+
+                        width = candidate;
+                        segStart = i2;
+                        i2--;
+                    }
+
+                    lines.Add(MakeLine(words, stateBefore, stateAfter, segStart, segEnd, placeholders));
                 }
+            }
+            else
+            {
+                // Left-to-right paragraph: the first line starts at the left.
+                for (int i = 0; i < words.Length;)
+                {
+                    if (splitWideWords && wordWidths[i] > maxWidth)
+                        SplitWideWordLeftToRight(words, wordWidths, stateBefore, stateAfter, i, maxWidth, placeholders, lines);
 
-                string protectedSegment = segStart == segEnd
-                    ? words[segStart]
-                    : string.Join(" ", words, segStart, segEnd - segStart + 1);
+                    int segStart = i;
+                    int segEnd = i;
+                    float width = wordWidths[i];
+                    i++;
 
-                string restoredSegment = PlaceholderProtector.Restore(protectedSegment, placeholders);
+                    while (i < words.Length)
+                    {
+                        float candidate = width + spaceWidth + wordWidths[i];
+                        if (candidate > maxWidth)
+                            break;
 
-                string balancedLine = PlaceholderProtector.WrapLineWithTagState(
-                    restoredSegment,
-                    stateBefore[segStart],
-                    stateAfter[segEnd]
-                );
+                        width = candidate;
+                        segEnd = i;
+                        i++;
+                    }
 
-                lines.Add(balancedLine);
+                    lines.Add(MakeLine(words, stateBefore, stateAfter, segStart, segEnd, placeholders));
+                }
             }
 
             if (lines.Count == 0)
@@ -170,6 +194,24 @@ namespace ArabicSupport.Core
                 Lines = lines,
                 ExitTagState = exitState
             };
+        }
+
+        private static string MakeLine(
+            string[] words,
+            List<PlaceholderProtector.OpenTag>[] before,
+            List<PlaceholderProtector.OpenTag>[] after,
+            int start,
+            int end,
+            List<string> placeholders)
+        {
+            string protectedSegment = start == end
+                ? words[start]
+                : string.Join(" ", words, start, end - start + 1);
+
+            return PlaceholderProtector.WrapLineWithTagState(
+                PlaceholderProtector.Restore(protectedSegment, placeholders),
+                before[start],
+                after[end]);
         }
 
         /// <summary>
@@ -237,6 +279,105 @@ namespace ArabicSupport.Core
             words[index] = head;
             widths[index] = TextMeasurer.MeasureWidth(head, placeholders);
             after[index] = PlaceholderProtector.AdvanceTagState(startState, head, placeholders);
+        }
+
+        /// <summary>
+        /// Cuts a word wider than the whole line for a left-to-right paragraph.
+        /// Reading starts at the word's left end, so the left-hand pieces are
+        /// written out first and the tail is wrapped with the words after it.
+        /// </summary>
+        private static void SplitWideWordLeftToRight(
+            string[] words,
+            float[] widths,
+            List<PlaceholderProtector.OpenTag>[] before,
+            List<PlaceholderProtector.OpenTag>[] after,
+            int index,
+            float maxWidth,
+            List<string> placeholders,
+            List<string> lines)
+        {
+            string word = words[index];
+
+            if (word.Length < 2 || word.IndexOf(' ') >= 0 || !LatinRunGlue.HasRtlLetter(word))
+                return;
+
+            var startState = before[index];
+            int start = 0;
+            bool cutAny = false;
+
+            while (start < word.Length - 1)
+            {
+                if (TextMeasurer.MeasureWidth(word.Substring(start), placeholders) <= maxWidth)
+                    break;
+
+                int cut = FindCutLeftToRight(word, start, maxWidth, placeholders);
+                if (cut <= start)
+                    break;
+
+                var pieceBefore = PlaceholderProtector.AdvanceTagState(startState, word.Substring(0, start), placeholders);
+                var pieceAfter = PlaceholderProtector.AdvanceTagState(startState, word.Substring(0, cut), placeholders);
+
+                lines.Add(PlaceholderProtector.WrapLineWithTagState(
+                    PlaceholderProtector.Restore(word.Substring(start, cut - start), placeholders),
+                    pieceBefore,
+                    pieceAfter));
+
+                start = cut;
+                cutAny = true;
+            }
+
+            if (!cutAny)
+                return;
+
+            string tail = word.Substring(start);
+            words[index] = tail;
+            widths[index] = TextMeasurer.MeasureWidth(tail, placeholders);
+            before[index] = PlaceholderProtector.AdvanceTagState(startState, word.Substring(0, start), placeholders);
+        }
+
+        /// <summary>
+        /// The longest prefix of word[start..] that fits: widths only grow with
+        /// length, so a binary search finds it. A cut is moved left off a
+        /// haraka (which belongs to the letter before it in logical order).
+        /// </summary>
+        private static int FindCutLeftToRight(string word, int start, float maxWidth, List<string> placeholders)
+        {
+            int low = start + 1;
+            int high = word.Length - 1;
+            int best = start;
+
+            while (low <= high)
+            {
+                int mid = (low + high) / 2;
+
+                if (TextMeasurer.MeasureWidth(word.Substring(start, mid - start), placeholders) <= maxWidth)
+                {
+                    best = mid;
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid - 1;
+                }
+            }
+
+            int cut = best > start ? best : start + 1;
+
+            while (cut > start && !CanCutLeftToRight(word, cut))
+                cut--;
+
+            return cut > start ? cut : -1;
+        }
+
+        private static bool CanCutLeftToRight(string word, int at)
+        {
+            if (ArabicShaper.IsMark(word[at]))
+                return false;
+
+            if (char.IsHighSurrogate(word[at - 1]) && char.IsLowSurrogate(word[at]))
+                return false;
+
+            return true;
         }
 
         /// <summary>
@@ -337,14 +478,16 @@ namespace ArabicSupport.Core
             PlaceholderProtector.ProtectedText protectedResult,
             float maxWidth,
             GameFont font,
-            List<PlaceholderProtector.OpenTag> enteringTagState)
+            List<PlaceholderProtector.OpenTag> enteringTagState,
+            bool rightToLeft = true)
         {
             GameFont previous = Text.Font;
 
             try
             {
                 Text.Font = font;
-                return Wrap(protectedResult, maxWidth, enteringTagState);
+                return Wrap(protectedResult, maxWidth, enteringTagState,
+                    WrapRules.KeepLatinRuns, WrapRules.SplitWideWords, rightToLeft);
             }
             finally
             {

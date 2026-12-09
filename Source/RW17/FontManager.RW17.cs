@@ -8,6 +8,7 @@ using System.Text;
 using ArabicSupport.Caching;
 using ArabicSupport.Core;
 using ArabicSupport.Settings;
+using ArabicSupport.Utils;
 using UnityEngine;
 using Verse;
 
@@ -682,36 +683,16 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        private static MethodInfo clearLabelCache;
-        private static bool clearLabelCacheResolved;
-
         private static void ClearTextCaches()
         {
             ProcessedTextCache.Clear();
             TextMeasurer.ClearCache();
             LineWrapper.ClearCache();
 
-            // RimWorld also remembers the height of recently drawn labels, measured with the old font.
-            if (!clearLabelCacheResolved)
-            {
-                clearLabelCacheResolved = true;
-                clearLabelCache = typeof(Widgets).GetMethod(
-                    "ClearLabelCache",
-                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
-                    null, Type.EmptyTypes, null);
-            }
-
-            if (clearLabelCache != null)
-            {
-                try
-                {
-                    clearLabelCache.Invoke(null, null);
-                }
-                catch (Exception ex)
-                {
-                    Log.WarningOnce("[Arabic Support] Widgets.ClearLabelCache failed: " + ex.Message, 102783464);
-                }
-            }
+            // RimWorld also remembers label sizes measured with the old font: the height of
+            // recently drawn labels, string widths, the colonist bar, the work tab headers
+            // and the bottom bar buttons.
+            GameTextCaches.Reset();
         }
 
         // ------------------------------------------------------------------
