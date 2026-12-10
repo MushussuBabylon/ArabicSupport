@@ -170,6 +170,9 @@ namespace ArabicSupport.TextInput
         /// </summary>
         public static bool MirrorAffixesEnabled = true;
 
+        // More colons than this in one line: not a game-built "phrase: value" (see MirrorRuntimeAffixes).
+        private const int MaxColonsInLine = 8;
+
         /// <summary>
         /// Puts the pieces the game glues onto a translated phrase where a right-to-left
         /// line has them.
@@ -221,6 +224,17 @@ namespace ArabicSupport.TextInput
                 return line;
 
             int length = line.Length;
+
+            // The game builds a line from a handful of pieces. A line with dozens of colons is a
+            // list or prose, not one "phrase: value", and the work below (the value is treated as a
+            // line of its own) grows with the number of colons: leave such a line as it is. Moving
+            // a colon never changes how many there are, so a second pass decides the same way.
+            int colons = 0;
+            for (int i = 0; i < length; i++)
+            {
+                if (line[i] == ':' && ++colons > MaxColonsInLine)
+                    return line;
+            }
 
             // Opening tags at the very start, closing tags at the very end: they wrap the result.
             int leadEnd = 0;
@@ -291,6 +305,8 @@ namespace ArabicSupport.TextInput
             // thing with a colon in it, and splitting the group would put its two brackets at
             // the two ends of the line (see MirrorNestedColon).
             int colon = -1;
+            int colonAfter = -1;        // past the colon and the tags that close right behind it
+            int colonMultiplier = -1;   // where the "x2" of "phrase x2: value" starts, if the colon follows one
             int nestedColon = -1;
             int nestedOpen = -1;
             int depth = 0;
@@ -321,10 +337,33 @@ namespace ArabicSupport.TextInput
                 while (before >= bodyStart && IsPlaceholder(line[before]))
                     before--;
 
-                if (before < bodyStart || !IsArabicScript(line[before]))
+                if (before < bodyStart)
                     continue;
 
-                if (i + 1 == end || IsBlank(line[i + 1]))
+                // What the label ends with. An Arabic letter is the plain case. The others are
+                // what the game adds to a phrase, or what a phrase can end with: a closing bracket
+                // ("phrase (group): value"), a number or a percent ("phrase 5:", "phrase 50%:") and
+                // the repeat count ("phrase x2: value"). They count only when the label has Arabic
+                // in it. A correctly ordered visual line never has such a colon followed by a blank:
+                // its colon stands before the letters it belongs to.
+                int multiplier = -1;
+                char last = line[before];
+                if (!IsArabicScript(last))
+                {
+                    if ((last != ')' && last != '%' && !char.IsDigit(last)) || !HasArabicScript(line, bodyStart, before))
+                        continue;
+
+                    if (char.IsDigit(last))
+                        multiplier = MultiplierStart(line, bodyStart, before);   // -1: just a number
+                }
+
+                // The colon is followed by a blank or the end. Tags that close right after it
+                // ("<color=#ff0>phrase:</color> value") belong to the phrase.
+                int after = i + 1;
+                while (after < end && IsPlaceholder(line[after]))
+                    after++;
+
+                if (after == end || IsBlank(line[after]))
                 {
                     if (depth > 0)
                     {
@@ -337,6 +376,8 @@ namespace ArabicSupport.TextInput
                     }
 
                     colon = i;
+                    colonAfter = after;
+                    colonMultiplier = multiplier;
                     break;
                 }
             }
@@ -355,11 +396,12 @@ namespace ArabicSupport.TextInput
 
             if (colon >= 0)
             {
-                int valueStart = colon + 1;
+                int valueStart = colonAfter;
                 while (valueStart < end && IsBlank(line[valueStart]))
                     valueStart++;
 
-                label = line.Substring(bodyStart, colon - bodyStart);
+                // The colon itself is not part of the label, but the tags that close behind it are.
+                label = line.Substring(bodyStart, colon - bodyStart) + line.Substring(colon + 1, colonAfter - (colon + 1));
 
                 if (valueStart < end)
                 {
@@ -377,6 +419,13 @@ namespace ArabicSupport.TextInput
                         label = line.Substring(bodyStart, end - bodyStart);
                         value = null;
                         colon = -1;
+                        colonMultiplier = -1;
+                    }
+                    else
+                    {
+                        // What the game put after the colon is itself built in reading order, so it
+                        // gets the same treatment: "a: b: 5", "a: phrase (69%)".
+                        value = MirrorRuntimeAffixes(value, placeholders);
                     }
                 }
 
@@ -387,9 +436,26 @@ namespace ArabicSupport.TextInput
                 label = line.Substring(bodyStart, end - bodyStart);
             }
 
-            // "phrase (extra)": a plain bracket group at the end goes to the left end.
+            // "phrase x2: value": the count belongs beside the phrase, on its left, like the amount of
+            // a list entry ("x2 phrase"). The colon then stands in front of both: "value :x2 phrase".
+            string multiplierText = null;
+            if (colonMoved && colonMultiplier > bodyStart)
+            {
+                int cut = colonMultiplier - bodyStart;
+                string phrase = label.Substring(0, cut).TrimEnd(' ', ' ', '\t');
+                string count = label.Substring(cut);
+
+                // Only when the tags allow the two pieces to change places.
+                if (phrase.Length > 0 && CanMoveWithTags(phrase, placeholders) && CanMoveWithTags(count, placeholders))
+                {
+                    multiplierText = count;
+                    label = phrase;
+                }
+            }
+
+            // "phrase (extra)": a plain bracket group at the end goes to the left of the phrase.
+            // With a colon it stays beside the phrase: "phrase (extra): value" -> "value :(extra) phrase".
             string bracket = null;
-            if (!colonMoved)
             {
                 int open;
                 if (EndsWithPlainBracketGroup(label, out open) && HasArabicScript(label, 0, open))
@@ -413,16 +479,19 @@ namespace ArabicSupport.TextInput
             if (quantity != null)
                 result.Append(quantity).Append(' ');
 
-            if (bracket != null)
-                result.Append(bracket).Append(' ');
-
             if (colonMoved)
             {
                 if (value != null)
                     result.Append(value).Append(' ');
 
                 result.Append(':');
+
+                if (multiplierText != null)
+                    result.Append(multiplierText).Append(' ');
             }
+
+            if (bracket != null)
+                result.Append(bracket).Append(' ');
 
             result.Append(label);
 
@@ -435,6 +504,34 @@ namespace ArabicSupport.TextInput
             result.Append(line, tailStart, length - tailStart);
 
             return result.ToString();
+        }
+
+        /// <summary>
+        /// Where the multiply sign of "phrase x2" is, when <paramref name="last"/> is the last digit
+        /// of the count and an Arabic phrase comes before the sign; -1 otherwise. The game adds
+        /// the repeat count to an event of the faction tab ("- Trader x2: +16") before its colon.
+        /// </summary>
+        private static int MultiplierStart(string line, int bodyStart, int last)
+        {
+            if (!char.IsDigit(line[last]))
+                return -1;
+
+            int q = last;
+            while (q > bodyStart && (char.IsDigit(line[q - 1]) || line[q - 1] == '.' || line[q - 1] == ','))
+                q--;
+
+            if (q - 2 < bodyStart || !IsMultiplySign(line[q - 1]) || !IsBlank(line[q - 2]))
+                return -1;
+
+            // Arabic somewhere before the count: the phrase may end in a bracket group or a name.
+            int p = q - 2;
+            while (p >= bodyStart && (IsBlank(line[p]) || IsPlaceholder(line[p])))
+                p--;
+
+            if (p < bodyStart || !HasArabicScript(line, bodyStart, p + 1))
+                return -1;
+
+            return q - 1;
         }
 
         /// <summary>

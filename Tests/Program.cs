@@ -37,6 +37,8 @@ namespace ArabicSupport.Tests
             TaggedAffixTests();
             ListMarkerTests();
             NestedColonTests();
+            RepeatCountTests();
+            MoreAffixShapesTests();
 
             Console.WriteLine();
             Console.WriteLine(failures == 0
@@ -506,14 +508,140 @@ namespace ArabicSupport.Tests
                 ThroughPipeline("- " + head + " (" + phrase + ": 5)"),
                 head + " (" + phrase + ": 5) -");
 
-            // Colons outside a group, and groups without a colon, behave as before.
+            // A colon after the group is the colon of the line: it and the value change places
+            // as for any "phrase: value"; the label (head and group) stays as the game built it.
             string colonAfter = head + " (" + phrase + "): " + days;
-            Check("colon after the group stays", ThroughPipeline(colonAfter), colonAfter);
+            Check("colon after the group moves with the value", ThroughPipeline(colonAfter), days + " :" + head + " (" + phrase + ")");
             Check("group without a colon", ThroughPipeline(head + " (69%)"), "(69%) " + head);
 
             // Without the marker table the tags are unknown: a value that holds a marker is not moved.
             string raw = head + " (" + phrase + ": Ruiz)";
             Check("no table: tagged value stays", DisplayText.MirrorRuntimeAffixes(raw), raw);
+        }
+
+        private static void RepeatCountTests()
+        {
+            Section("a repeat count before the colon");
+
+            // Faction tab, "Recent events": "  - <event>[ xN]: <goodwill>", the goodwill coloured by the game.
+            string green = "<color=#88e044>", end = "</color>";
+            string trader = VisualRtl("تاجر");
+            string gift = VisualRtl("قدم هدية");
+
+            // Without a count the line was already right; it is the reference for the shape.
+            Check("event without a count", ThroughPipeline("  - " + gift + ": " + green + "+68" + end),
+                green + "+68" + end + " :" + gift + " -  ");
+
+            // With a count the colon follows the number: the count goes beside the phrase, on its left.
+            Check("event with a count", ThroughPipeline("  - " + trader + " x2: " + green + "+16" + end),
+                green + "+16" + end + " :x2 " + trader + " -  ");
+            Check("count of two digits", ThroughPipeline("- " + trader + " x10: +160"), "+160 :x10 " + trader + " -");
+            Check("count with a decimal point", ThroughPipeline("- " + trader + " x2.5: +16"), "+16 :x2.5 " + trader + " -");
+            Check("multiplication sign", ThroughPipeline("- " + trader + " ×2: +16"), "+16 :×2 " + trader + " -");
+
+            // Without a list marker, or without a value.
+            Check("no list marker", ThroughPipeline(trader + " x2: +16"), "+16 :x2 " + trader);
+            Check("no value", ThroughPipeline(trader + " x2:"), ":x2 " + trader);
+
+            // Repairing twice changes nothing.
+            string once = ThroughPipeline("  - " + trader + " x2: " + green + "+16" + end);
+            Check("repaired twice", ThroughPipeline(once), once);
+
+            // Things that must stay as they are.
+            Check("amount of a list entry", ThroughPipeline("- " + VisualRtl("فضة") + " x800"), "x800 " + VisualRtl("فضة") + " -");
+            string right = "+16 :x2 " + trader;
+            Check("already in order", ThroughPipeline(right), right);
+            Check("Latin phrase", ThroughPipeline("Trader x2: +16"), "Trader x2: +16");
+
+            // A plain number is not a count: the label stays whole, only the colon and value move.
+            Check("a number that is not a count", ThroughPipeline(trader + " 2: +16"), "+16 :" + trader + " 2");
+        }
+
+        private static void MoreAffixShapesTests()
+        {
+            Section("other lines the game builds in reading order");
+
+            string cut = VisualRtl("قطع");
+            string knife = VisualRtl("نصل سكين");
+            string ratio = VisualRtl("نسبة");
+            string thing = VisualRtl("شيء");
+            string yellow = "<color=#ffff00>", green = "<color=#88e044>", end = "</color>";
+
+            // Colon after a bracket group: the group is plain ASCII, so it stays beside the phrase.
+            Check("colon after an ASCII group", ThroughPipeline(cut + " (x2): 6.4"), "6.4 :(x2) " + cut);
+            Check("same with a list marker", ThroughPipeline("- " + cut + " (x2): 6.4"), "6.4 :(x2) " + cut + " -");
+            Check("group with Arabic stays in the label", ThroughPipeline(cut + " (" + knife + "): 6.4"), "6.4 :" + cut + " (" + knife + ")");
+
+            // Colon after a number or a percent.
+            Check("colon after a percent", ThroughPipeline(ratio + " 50%: ok"), "ok :" + ratio + " 50%");
+            Check("colon after a number", ThroughPipeline(thing + " 5: +3"), "+3 :" + thing + " 5");
+
+            // The game colours the phrase, and the colon may sit inside or outside the colour.
+            Check("colon inside the colour", ThroughPipeline(yellow + cut + ":" + end + " 5"), "5 :" + yellow + cut + end);
+            Check("colon outside the colour", ThroughPipeline(yellow + cut + end + ": 5"), "5 :" + yellow + cut + end);
+            Check("both coloured", ThroughPipeline(yellow + cut + ":" + end + " " + green + "5" + end),
+                green + "5" + end + " :" + yellow + cut + end);
+            Check("list marker, colon inside the colour", ThroughPipeline("- " + yellow + cut + ":" + end + " 5"),
+                "5 :" + yellow + cut + end + " -");
+
+            // Two colons: the value is a "phrase: value" itself.
+            Check("two colons", ThroughPipeline(cut + ": " + knife + ": 5"), "5 :" + knife + " :" + cut);
+            Check("two colons, list entry", ThroughPipeline("- " + cut + ": " + knife + ": 5"), "5 :" + knife + " :" + cut + " -");
+
+            // Bracket group, then the count, then the colon.
+            Check("group, count and colon", ThroughPipeline("- " + cut + " (" + knife + ") x2: +16"),
+                "+16 :x2 " + cut + " (" + knife + ") -");
+            Check("ASCII group, count and colon", ThroughPipeline("- " + cut + " (x3) x2: +16"),
+                "+16 :x2 (x3) " + cut + " -");
+
+            // Every one of them repaired twice stays as it is.
+            string[] built =
+            {
+                cut + " (x2): 6.4",
+                "- " + cut + " (x2): 6.4",
+                cut + " (" + knife + "): 6.4",
+                ratio + " 50%: ok",
+                thing + " 5: +3",
+                yellow + cut + ":" + end + " 5",
+                yellow + cut + end + ": " + green + "5" + end,
+                cut + ": " + knife + ": 5",
+                "- " + cut + " (" + knife + ") x2: +16",
+                "- " + cut + " (x3) x2: +16",
+            };
+
+            foreach (string line in built)
+            {
+                string once = ThroughPipeline(line);
+                Check("repaired twice: " + once, ThroughPipeline(once), once);
+            }
+
+            // Lines that are already right, and lines without Arabic, are left alone.
+            foreach (string right in new[]
+            {
+                VisualRtl("قطع (سكين): 6.4"),
+                VisualRtl("قطع 5: +3"),
+                VisualRtl("نسبة 50%: جيد"),
+                VisualRtl("قطع: سكين نصل: 5"),
+                VisualRtl("- قطع (x2): 6.4"),
+            })
+            {
+                Check("already in order: " + right, ThroughPipeline(right), right);
+            }
+
+            // A line with dozens of colons is a list or prose, not one "phrase: value": it is left
+            // alone (and the work stays small however long the line is).
+            string many = string.Empty;
+            for (int i = 0; i < 400; i++)
+                many += cut + " (" + i + "): ";
+            Check("hundreds of colons stay as built", ThroughPipeline(many + "5"), many + "5");
+
+            string few = string.Empty;
+            for (int i = 0; i < 4; i++)
+                few += cut + ": ";
+            Check("a few colons are still repaired", ThroughPipeline(few + "5") != few + "5", true);
+
+            foreach (string latin in new[] { "Cut (x2): 6.4", "Ratio 50%: ok", "Thing 5: +3", "Cut: Knife: 5", "- Cut (x2) x2: +16" })
+                Check("Latin line: " + latin, ThroughPipeline(latin), latin);
         }
 
         private static void ListMarkerTests()
