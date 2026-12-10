@@ -287,10 +287,34 @@ namespace ArabicSupport.TextInput
 
             // "phrase:" and "phrase: value": the first colon that directly follows an Arabic
             // letter (tags may sit between them) and is followed by a blank or the end.
+            // A colon inside a bracket group is not that colon: "head (phrase: value)" is one
+            // thing with a colon in it, and splitting the group would put its two brackets at
+            // the two ends of the line (see MirrorNestedColon).
             int colon = -1;
-            for (int i = bodyStart + 1; i < end; i++)
+            int nestedColon = -1;
+            int nestedOpen = -1;
+            int depth = 0;
+            int groupOpen = -1;
+            for (int i = bodyStart; i < end; i++)
             {
-                if (line[i] != ':')
+                char c = line[i];
+
+                if (c == '(')
+                {
+                    if (depth == 0)
+                        groupOpen = i;
+                    depth++;
+                    continue;
+                }
+
+                if (c == ')')
+                {
+                    if (depth > 0)
+                        depth--;
+                    continue;
+                }
+
+                if (c != ':' || i == bodyStart)
                     continue;
 
                 int before = i - 1;
@@ -302,9 +326,27 @@ namespace ArabicSupport.TextInput
 
                 if (i + 1 == end || IsBlank(line[i + 1]))
                 {
+                    if (depth > 0)
+                    {
+                        if (nestedColon < 0)
+                        {
+                            nestedColon = i;
+                            nestedOpen = groupOpen;
+                        }
+                        continue;
+                    }
+
                     colon = i;
                     break;
                 }
+            }
+
+            // No colon of the line itself, but one inside a group that closes the line.
+            if (colon < 0 && nestedColon >= 0 && marker == '\0' && quantity == null)
+            {
+                string nested = MirrorNestedColon(line, leadEnd, bodyStart, end, tailStart, nestedOpen, nestedColon, placeholders);
+                if (nested != null)
+                    return nested;
             }
 
             string label;          // the part that stays the phrase
@@ -391,6 +433,76 @@ namespace ArabicSupport.TextInput
             }
 
             result.Append(line, tailStart, length - tailStart);
+
+            return result.ToString();
+        }
+
+        /// <summary>
+        /// The game puts a colon inside a bracket group when it builds
+        /// "head (phrase: value)", for example the inspiration line
+        /// "Inspired: Recruitment (expires in: 7.1 days)". The group is one piece and goes
+        /// to the left end as a whole, like "phrase (extra)"; inside it the colon is the same
+        /// "phrase: value" as anywhere else:
+        ///
+        ///     "head (phrase: value)"   ->   "(value :phrase) head"
+        ///
+        /// Returns null when the line is not that shape: the group does not close exactly at
+        /// the end of the line, a piece is empty, or a tag would be split. The caller then
+        /// leaves the line as the game built it, which is better than splitting a bracket
+        /// pair. Applying the result again changes nothing: its colon follows a blank, not
+        /// an Arabic letter.
+        /// </summary>
+        private static string MirrorNestedColon(string line, int leadEnd, int bodyStart, int end, int tailStart,
+            int open, int colon, IList<string> placeholders)
+        {
+            if (open < bodyStart || colon <= open)
+                return null;
+
+            // The group that holds the colon must be the last thing on the line.
+            int depth = 0;
+            int close = -1;
+            for (int i = open; i < end; i++)
+            {
+                if (line[i] == '(')
+                    depth++;
+                else if (line[i] == ')' && --depth == 0)
+                {
+                    close = i;
+                    break;
+                }
+            }
+
+            if (close != end - 1)
+                return null;
+
+            int valueStart = colon + 1;
+            while (valueStart < close && IsBlank(line[valueStart]))
+                valueStart++;
+
+            int valueEnd = close;
+            while (valueEnd > valueStart && IsBlank(line[valueEnd - 1]))
+                valueEnd--;
+
+            string head = line.Substring(bodyStart, open - bodyStart).TrimEnd(' ', ' ', '\t');
+            string phrase = line.Substring(open + 1, colon - (open + 1));
+            string value = line.Substring(valueStart, valueEnd - valueStart);
+
+            if (phrase.Length == 0 || value.Length == 0)
+                return null;
+
+            if (!CanMoveWithTags(head, placeholders) || !CanMoveWithTags(phrase, placeholders) ||
+                !CanMoveWithTags(value, placeholders))
+                return null;
+
+            var result = new StringBuilder(line.Length + 2);
+
+            result.Append(line, 0, leadEnd);
+            result.Append('(').Append(value).Append(" :").Append(phrase).Append(')');
+
+            if (head.Length > 0)
+                result.Append(' ').Append(head);
+
+            result.Append(line, tailStart, line.Length - tailStart);
 
             return result.ToString();
         }

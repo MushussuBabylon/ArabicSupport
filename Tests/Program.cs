@@ -36,6 +36,7 @@ namespace ArabicSupport.Tests
             RuntimeAffixTests();
             TaggedAffixTests();
             ListMarkerTests();
+            NestedColonTests();
 
             Console.WriteLine();
             Console.WriteLine(failures == 0
@@ -457,6 +458,62 @@ namespace ArabicSupport.Tests
             string[] paragraphs = p.Text.Split('\n');
             string mirrored = DisplayText.MirrorListMarker(paragraphs[paragraph], p.Text, p.Placeholders);
             return PlaceholderProtector.Restore(mirrored, p.Placeholders);
+        }
+
+        private static void NestedColonTests()
+        {
+            Section("a colon inside a bracket group");
+
+            // The pawn's inspiration line: "Inspired: Recruitment (Expires in: 7.1 days)".
+            // The game builds it in reading order from translated pieces (each one in visual order),
+            // with the colon inside the brackets.
+            string head = VisualRtl("ملهم: تجنيد ملهم");
+            string phrase = VisualRtl("تنتهي صلاحيته في");
+            string days = VisualRtl("7.1 أيام");
+            string game = head + " (" + phrase + ": " + days + ")";
+
+            string expected = "(" + days + " :" + phrase + ") " + head;
+            Check("group moves as a whole, colon mirrored inside", ThroughPipeline(game), expected);
+            Check("repaired twice", ThroughPipeline(expected), expected);
+
+            // The same sentence typed in logical order and laid out by the bidirectional algorithm
+            // has the same shape: the group at the left end, "value :phrase" inside it.
+            string byAlgorithm = VisualRtl("ملهم: تجنيد ملهم (تنتهي صلاحيته في: 7.1 أيام)");
+            Check("same as the bidi algorithm for the whole sentence", expected, byAlgorithm);
+
+            // Each bracket still faces the text it encloses.
+            Check("opens at the left end", expected[0], '(');
+            Check("closes before the head", expected.IndexOf(") " + head, StringComparison.Ordinal) > 0, true);
+
+            // Coloured value inside the group: the tags travel with the value.
+            string name = Gold("Ruiz");
+            Check("coloured value inside the group",
+                ThroughPipeline(head + " (" + phrase + ": " + name + ")"),
+                "(" + name + " :" + phrase + ") " + head);
+
+            // A group that is not the last thing on the line, or not closed: never split, left as built.
+            string unclosed = head + " (" + phrase + ": " + days;
+            Check("unclosed group stays", ThroughPipeline(unclosed), unclosed);
+
+            string twoGroups = head + " (" + phrase + ": 1) (" + phrase + ": 2)";
+            Check("two groups stay", ThroughPipeline(twoGroups), twoGroups);
+
+            string trailing = head + " (" + phrase + ": " + days + ") x2";
+            Check("text after the group stays", ThroughPipeline(trailing), trailing);
+
+            // A list entry: the dash goes to the right end and the group stays whole.
+            Check("list entry keeps the group whole",
+                ThroughPipeline("- " + head + " (" + phrase + ": 5)"),
+                head + " (" + phrase + ": 5) -");
+
+            // Colons outside a group, and groups without a colon, behave as before.
+            string colonAfter = head + " (" + phrase + "): " + days;
+            Check("colon after the group stays", ThroughPipeline(colonAfter), colonAfter);
+            Check("group without a colon", ThroughPipeline(head + " (69%)"), "(69%) " + head);
+
+            // Without the marker table the tags are unknown: a value that holds a marker is not moved.
+            string raw = head + " (" + phrase + ": Ruiz)";
+            Check("no table: tagged value stays", DisplayText.MirrorRuntimeAffixes(raw), raw);
         }
 
         private static void ListMarkerTests()
