@@ -15,27 +15,24 @@ using Verse;
 namespace ArabicSupport.Fonts
 {
     /// <summary>
-    /// RimWorld 1.7 version of FontManager. Fonts/FontManager.cs is the
-    /// RimWorld 1.5 / 1.6 version; exactly one of the two is compiled into a
-    /// given DLL (see ArabicSupport.csproj), and both offer the same members to
-    /// the rest of the mod.
+    /// RimWorld 1.7 version of FontManager. Fonts/FontManager.cs is the 1.5 / 1.6 version;
+    /// exactly one of the two is compiled into a given DLL (see ArabicSupport.csproj), and
+    /// both offer the same members to the rest of the mod.
     ///
-    /// 1.7 does not run on Unity, so the Unity way of changing fonts
-    /// (AssetBundle -> Font -> GUIStyle.font) does not exist. The new engine
-    /// takes the bytes of a TrueType / OpenType file and gives back a font
-    /// index, and the three Font objects behind Verse.Text (Tiny, Small,
-    /// Medium) are pointed at the new index. Every GUIStyle that uses them -
-    /// labels, buttons, text boxes - follows. This is the same approach the
-    /// community mod "Readable Fonts 1.7" uses; see WaylithFonts for the calls.
+    /// RimWorld 1.7 does not run on Unity, so the Unity way of changing fonts
+    /// (AssetBundle -> Font -> GUIStyle.font) does not exist. The 1.7 engine takes the bytes of
+    /// a TrueType or OpenType file and returns a font index, and the three Font objects behind
+    /// Verse.Text (Tiny, Small, Medium) are pointed at the new index. Every GUIStyle that uses
+    /// them (labels, buttons, text boxes) follows. See WaylithFonts for the engine calls.
     ///
     /// Fonts come from the Fonts folder:
     ///     Name.ttf / Name.otf   used as they are
-    ///     Name.fontbundle       the Unity bundle the 1.5 / 1.6 build uses; the
-    ///                           font inside is cut out of it (UnityFsFont)
-    /// If both a .ttf and a .fontbundle with the same name exist the .ttf is used.
+    ///     Name.fontbundle       the Unity bundle used by the 1.5 / 1.6 build; the font inside
+    ///                           is extracted from it (UnityFsFont)
+    /// If a .ttf and a .fontbundle share a name, the .ttf is used.
     ///
-    /// Changes are applied from the start of Root.OnGUI / Text.StartOfOnGUI on
-    /// the main thread (Patch_RootOnGUI, Patch_TextStartOfOnGUI).
+    /// Changes are applied from the start of Root.OnGUI / Text.StartOfOnGUI on the main
+    /// thread (Patch_RootOnGUI, Patch_TextStartOfOnGUI).
     /// </summary>
     public static class FontManager
     {
@@ -44,8 +41,8 @@ namespace ArabicSupport.Fonts
         private const string TrueTypeExtension = ".ttf";
         private const string OpenTypeExtension = ".otf";
 
-        // Old file names: "<Name>__Same.fontbundle" (accepted) and
-        // "<Name>__<EnglishFont>.fontbundle" (ignored).
+        // Legacy file names: "<Name>__Same.fontbundle" is accepted and
+        // "<Name>__<EnglishFont>.fontbundle" is ignored.
         private const string LegacySeparator = "__";
         private const string LegacySameSuffix = "__Same";
 
@@ -53,8 +50,8 @@ namespace ArabicSupport.Fonts
         private const int DriftCheckIntervalMs = 500;
         private const int MaxDriftReapplies = 3;
 
-        // Pixel sizes of Tiny, Small and Medium text in RimWorld 1.7. Only used
-        // when the game's own Font objects do not report a size.
+        // Pixel sizes of Tiny, Small and Medium text in RimWorld 1.7, used only when the
+        // game's own Font objects do not report a size.
         private static readonly int[] DefaultSizes = { 12, 14, 21 };
 
         private sealed class LoadedFont
@@ -68,7 +65,7 @@ namespace ArabicSupport.Fonts
         private sealed class FontFile
         {
             public string Path;
-            public int Rank;       // when several files share a name, the highest rank is used
+            public int Rank;       // when several files share a name, the one with the highest rank is used
         }
 
         // The game's own state, captured before the first change.
@@ -83,7 +80,7 @@ namespace ArabicSupport.Fonts
         private static float[] originalLineHeights;
         private static float[] originalSpaceBetweenLines;
 
-        // What this mod has applied. null = the game's own fonts are in use.
+        // What this mod has applied; null means the game's own fonts are in use.
         private static int[] appliedIndices;
         private static string appliedFontId;
 
@@ -91,16 +88,20 @@ namespace ArabicSupport.Fonts
         private static int driftReapplies;
         private static int lastDriftCheck;
 
-        // Loaded font files stay in memory for the session; each is read at most once.
+        // Loaded font files stay in memory for the session; each file is read at most once.
         private static readonly Dictionary<string, LoadedFont> loadedFonts =
             new Dictionary<string, LoadedFont>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>A short message describing the font in use or why the game font is used instead.</summary>
         public static string Status { get; private set; } = "Waiting for the game to start drawing...";
+
+        /// <summary>True while a custom font is applied to the game's fonts.</summary>
         public static bool IsCustomFontActive => appliedIndices != null;
 
         /// <summary>Bumped after every apply; the settings window uses it to reset its layout.</summary>
         public static int ApplyCount { get; private set; }
 
+        /// <summary>Asks for the current settings to be applied at the next safe moment.</summary>
         public static void RequestApply()
         {
             pending = true;
@@ -125,9 +126,9 @@ namespace ArabicSupport.Fonts
 
                 object backend = WaylithFonts.GetBackend();
                 if (backend == null)
-                    return;                    // the game has not started drawing yet; try again next frame
+                    return;                    // the game has not started drawing yet; retry next frame
 
-                // Don't register fonts on every frame while a slider is dragged.
+                // Do not register fonts on every frame while a slider is being dragged.
                 if (appliedIndices != null && MouseIsHeld())
                     return;
 
@@ -140,11 +141,11 @@ namespace ArabicSupport.Fonts
                 CheckForDrift();
         }
 
-        // ------------------------------------------------------------------
+        // ---- Drift detection ----
 
-        // The mouse test lives in two small methods so that a game version
-        // without Input.GetMouseButton only loses the "wait while dragging"
-        // nicety instead of the whole font feature.
+        // The mouse test is split into two small methods so that a game version without
+        // Input.GetMouseButton loses only the "wait while dragging" behavior instead of the
+        // whole font feature.
         private static bool MouseIsHeld()
         {
             try
@@ -164,10 +165,9 @@ namespace ArabicSupport.Fonts
         }
 
         /// <summary>
-        /// Something (a language change, another font mod) pointed the game's
-        /// fonts somewhere else. Take what is there now as the new "original"
-        /// and apply again - but give up after a few tries so two font mods
-        /// can't fight each other forever.
+        /// Detects that something (a language change, another font mod) pointed the game's fonts
+        /// elsewhere. Takes what is there now as the new "original" and applies again, giving up
+        /// after a few attempts so that two font mods cannot fight indefinitely.
         /// </summary>
         private static void CheckForDrift()
         {
@@ -203,7 +203,7 @@ namespace ArabicSupport.Fonts
 
             driftReapplies++;
 
-            // Only the fonts that were replaced get a new "original": the others still show ours.
+            // Only the replaced fonts get a new "original"; the others still show this mod's font.
             for (int i = 0; i < gameFonts.Length; i++)
             {
                 if (gameFonts[i] == null || WaylithFonts.GetIndex(gameFonts[i]) == appliedIndices[i])
@@ -217,7 +217,7 @@ namespace ArabicSupport.Fonts
             pending = true;
         }
 
-        // ------------------------------------------------------------------
+        // ---- Access to the game's fonts ----
 
         private static bool EnsureReflection()
         {
@@ -258,7 +258,7 @@ namespace ArabicSupport.Fonts
             return size > 0 ? size : DefaultSizes[Math.Max(0, Math.Min(slot, DefaultSizes.Length - 1))];
         }
 
-        /// <summary>Remembers what the game's three fonts look like, once.</summary>
+        /// <summary>Records the game's three fonts as they are, once.</summary>
         private static bool CaptureOriginals()
         {
             if (originalIndices != null)
@@ -297,7 +297,7 @@ namespace ArabicSupport.Fonts
             originalSpaceBetweenLines = (float[])spaceBetweenLines.Clone();
         }
 
-        /// <summary>Game's own pixel size for a GameFont slot (for the settings UI).</summary>
+        /// <summary>The game's own pixel size for a GameFont slot (used by the settings window).</summary>
         public static int GameSize(int index)
         {
             if (originalSizes != null && index >= 0 && index < originalSizes.Length)
@@ -322,7 +322,7 @@ namespace ArabicSupport.Fonts
                     return;
                 }
 
-                // Every apply writes all offsets afresh, so nothing can stay "suspended" across one.
+                // Every apply writes all offsets afresh, so nothing stays suspended across one.
                 suspendDepth = 0;
                 liftedBy = null;
 
@@ -356,7 +356,7 @@ namespace ArabicSupport.Fonts
 
                 RecomputeLineMetrics();
 
-                // Harakat placement needs the pre-placed harakat glyphs that fonts built by this mod contain.
+                // Harakat placement requires the pre-placed harakat glyphs found in fonts built by this mod.
                 bool hasHarakatGlyphs = appliedIndices != null && font != null && font.Coverage.Has(HarakatMapper.ProbeCodePoint);
                 HarakatMapper.Refresh(hasHarakatGlyphs, settings != null && settings.harakatPlacement);
                 ClearTextCaches();
@@ -378,13 +378,13 @@ namespace ArabicSupport.Fonts
             int count = gameFonts.Length;
             var indices = new int[count];
 
-            // Register every size first: if the engine refuses one of them the
-            // game's fonts have not been touched yet.
+            // Register every size first, so that if the engine rejects one of them the
+            // game's fonts have not been modified yet.
             for (int i = 0; i < count; i++)
             {
                 int size = Math.Max(4, originalSizes[i] + settings.GetSizeOffset(i));
 
-                // The engine remembers a font by name and byte length only, so the hash and size are part of the name.
+                // The engine identifies a font by name and byte length only, so the hash and size are part of the name.
                 string name = "ArabicSupport/" + font.Hash + "/" + i + "/" + size;
 
                 indices[i] = WaylithFonts.Register(backend, name, font.Data, size);
@@ -413,7 +413,7 @@ namespace ArabicSupport.Fonts
                     if (gameFonts[i] == null)
                         continue;
 
-                    // Another mod changed this font after us: leave its choice alone.
+                    // Another mod changed this font after this one: keep its choice.
                     if (WaylithFonts.GetIndex(gameFonts[i]) != appliedIndices[i])
                         continue;
 
@@ -427,10 +427,10 @@ namespace ArabicSupport.Fonts
             appliedFontId = null;
         }
 
-        // ------------------------------------------------------------------
-        // Moving text up or down ("vertical shift"): the content offset of
-        // RimWorld's label styles. Reached by reflection so that a game
-        // version without it only loses this one setting.
+        // ---- Moving text up or down (vertical shift) ----
+        //
+        // This uses the content offset of RimWorld's label styles, reached by reflection so
+        // that a game version without it loses only this one setting.
 
         private static PropertyInfo contentOffsetProperty;
         private static bool contentOffsetResolved;
@@ -454,7 +454,7 @@ namespace ArabicSupport.Fonts
             return contentOffsetProperty != null && labelStyles != null;
         }
 
-        /// <summary>False when this game version cannot move text up or down (the settings hide the sliders then).</summary>
+        /// <summary>False when the game version cannot move text up or down; the settings window hides the sliders then.</summary>
         public static bool SupportsVerticalOffset
         {
             get
@@ -506,21 +506,20 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // ------------------------------------------------------------------
-        // Labels that must not follow the "vertical offset" sliders.
+        // ---- Labels that must not follow the vertical-offset sliders ----
         //
-        // The sliders move all label text of one size up or down (the content
-        // offset of that size's label style). That is meant for words. The
-        // priority numbers of the Work tab are drawn with the same styles, so
-        // they would move with the words. Patch_WorkPriorityNumbers calls
-        // SuspendVerticalOffset right before such a number is drawn and
-        // ResumeVerticalOffset right after: in between, the label styles have
+        // The sliders shift all label text of one size up or down (the content offset
+        // of that size's label style), which is intended for words. The priority numbers
+        // of the Work tab are drawn with the same styles and would move with the words.
+        // Patch_WorkPriorityNumbers calls SuspendVerticalOffset right before such a number
+        // is drawn and ResumeVerticalOffset right after; in between, the label styles have
         // the game's own offset again. Calls may nest (a cell that draws a box).
 
-        private static int[] appliedVertical;   // per slot: the vertical offset now on the label style (null = none applied)
-        private static int[] liftedBy;          // per slot: the offset taken off while suspended (0 = style untouched)
+        private static int[] appliedVertical;   // per slot: the vertical offset currently on the label style (null = none applied)
+        private static int[] liftedBy;          // per slot: the offset removed while suspended (0 = style untouched)
         private static int suspendDepth;
 
+        /// <summary>Temporarily gives the label styles the game's own vertical offset. Calls may nest.</summary>
         public static void SuspendVerticalOffset()
         {
             if (++suspendDepth > 1)
@@ -550,6 +549,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>Ends the matching <see cref="SuspendVerticalOffset"/> and restores the configured offset.</summary>
         public static void ResumeVerticalOffset()
         {
             if (suspendDepth <= 0)
@@ -607,11 +607,11 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // ------------------------------------------------------------------
+        // ---- Line metrics and caches ----
 
-        // Same measurement Verse.Text's static constructor does - with the
-        // game font active, the original values are restored instead. Every
-        // new value is sanity-checked: a font that reports a zero / absurd
+        // Recomputes the line metrics with the same measurement as Verse.Text's static
+        // constructor; with the game font active the original values are restored instead.
+        // Every new value is sanity-checked, because a font that reports a zero or absurd
         // line height would otherwise collapse every row in the UI.
         private static void RecomputeLineMetrics()
         {
@@ -689,15 +689,15 @@ namespace ArabicSupport.Fonts
             TextMeasurer.ClearCache();
             LineWrapper.ClearCache();
 
-            // RimWorld also remembers label sizes measured with the old font: the height of
-            // recently drawn labels, string widths, the colonist bar, the work tab headers
+            // RimWorld also caches label sizes measured with the previous font: heights of
+            // recently drawn labels, string widths, the colonist bar, the Work tab headers
             // and the bottom bar buttons.
             GameTextCaches.Reset();
         }
 
-        // ------------------------------------------------------------------
-        // Font catalog
+        // ---- Font catalog ----
 
+        /// <summary>The mod's Fonts folder, or null when the mod's root directory is unknown.</summary>
         public static string FontsDirectory
         {
             get
@@ -707,7 +707,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // Font id -> font file.
+        // Font id -> font file (the id is the file name without its extension).
         private static Dictionary<string, FontFile> catalog;
         private static List<string> catalogIds;
 
@@ -722,6 +722,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>True when a font file with this id exists.</summary>
         public static bool HasFont(string id)
         {
             if (catalog == null)
@@ -729,6 +730,7 @@ namespace ArabicSupport.Fonts
             return id != null && catalog.ContainsKey(id);
         }
 
+        /// <summary>Rescans the Fonts folder. When several files share an id, the highest-ranked file type wins.</summary>
         public static void RefreshCatalog()
         {
             var result = new Dictionary<string, FontFile>(StringComparer.OrdinalIgnoreCase);
@@ -759,7 +761,7 @@ namespace ArabicSupport.Fonts
 
                             if (name.IndexOf(LegacySeparator, StringComparison.Ordinal) >= 0)
                             {
-                                // Old build: keep "<Name>__Same", skip separate-English pairs.
+                                // Legacy bundle names: keep "<Name>__Same" and skip the other variants.
                                 if (!name.EndsWith(LegacySameSuffix, StringComparison.OrdinalIgnoreCase))
                                     continue;
                                 id = name.Substring(0, name.Length - LegacySameSuffix.Length);
@@ -803,7 +805,7 @@ namespace ArabicSupport.Fonts
             catalogIds = ids;
         }
 
-        // Families A to Z, and inside a family from light to heavy: "Cairo-Medium" < "Cairo-Bold" < "Tajawal-Bold" ...
+        // Orders families A to Z and, inside a family, from light to heavy ("Cairo-Medium" < "Cairo-Bold" < "Tajawal-Bold").
         private static int CompareFontIds(string a, string b)
         {
             SplitId(a, out string famA, out string styleA);
@@ -872,9 +874,12 @@ namespace ArabicSupport.Fonts
                                 .Replace("Extra Light", "ExtraLight");
         }
 
-        // ------------------------------------------------------------------
-        // Loading
+        // ---- Loading ----
 
+        /// <summary>
+        /// Returns the loaded font for the configured id, falling back to the default (or the first
+        /// available) font when the configured one is missing. On failure it returns null and sets <paramref name="error"/>.
+        /// </summary>
         private static LoadedFont ResolveFont(ArabicSupportSettings settings, out string fontId, out string error)
         {
             error = null;
@@ -890,7 +895,7 @@ namespace ArabicSupport.Fonts
             List<string> ids = Catalog;
             if (ids.Count == 0)
             {
-                error = "No font files (.ttf, .otf or .fontbundle) in " + dir + ". Run the 'Build Mod' GitHub action with 'build fonts' ticked (or Tools/build_fonts.py).";
+                error = "No font files (.ttf, .otf or .fontbundle) in " + dir + ". Please reinstall the mod.";
                 return null;
             }
 
@@ -944,7 +949,7 @@ namespace ArabicSupport.Fonts
             return loaded;
         }
 
-        /// <summary>The bytes of the TrueType / OpenType font in a .ttf, .otf or .fontbundle file.</summary>
+        /// <summary>Returns the TrueType or OpenType font bytes of a .ttf, .otf or .fontbundle file, or null with <paramref name="error"/> set.</summary>
         private static byte[] LoadFontFile(string path, out string error)
         {
             error = null;
@@ -999,6 +1004,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>Lowercase hexadecimal SHA-256 of <paramref name="data"/>.</summary>
         private static string Sha256Hex(byte[] data)
         {
             const string digits = "0123456789abcdef";

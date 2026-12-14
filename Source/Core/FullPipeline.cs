@@ -8,11 +8,12 @@ using Verse;
 namespace ArabicSupport.Core
 {
     /// <summary>
-    /// Main entry point for Arabic pixel-based text wrapping.
+    /// Entry point of the label pipeline: protects tags and placeholders, shapes and
+    /// orders each paragraph, wraps it by pixel width and caches the result.
     ///
-    /// Rich-text tags are protected individually and their logical open/close
-    /// state is carried across paragraphs, so tags can start on one wrapped
-    /// line and close on another, even across paragraph boundaries.
+    /// Rich-text tags are protected individually and their open/close state is carried
+    /// across wrapped lines and paragraph boundaries, so a tag can open on one line
+    /// and close on another.
     /// </summary>
     public static class FullPipeline
     {
@@ -32,20 +33,19 @@ namespace ArabicSupport.Core
         }
 
         /// <summary>
-        /// Same as Process, but for callers that already confirmed the text
-        /// contains Arabic (the Harmony patches need that check anyway to
-        /// decide whether to touch the label at all) - skips the redundant
-        /// second scan.
+        /// Same as Process, for callers that have already confirmed that the text
+        /// contains Arabic (the Harmony patches need that check anyway), which skips
+        /// a second scan.
         ///
-        /// MAIN THREAD ONLY: the caller must already have checked
-        /// UnityData.IsInMainThread (all three Harmony patches do).
+        /// Main thread only: the caller must already have checked
+        /// UnityData.IsInMainThread, as the Harmony patches do.
         /// </summary>
         internal static string ProcessKnownArabic(string original, float maxWidth, GameFont font)
         {
-            // The settings window can turn pixel wrapping off or leave a margin; the cache
-            // key then holds the width that was really used, so no entry is ever shared
-            // between two different wrapping setups (the other wrapping options clear the
-            // cache when they change: see TextCaches.ClearProcessed).
+            // The settings can turn pixel wrapping off or reserve a margin. The cache key
+            // holds the width actually used, so entries are never shared between different
+            // setups (the other wrapping options clear the cache when they change; see
+            // TextCaches.ClearProcessed).
             maxWidth = WrapRules.EffectiveWidth(maxWidth);
 
             string cached = ProcessedTextCache.TryGet(original, maxWidth, font);
@@ -55,11 +55,9 @@ namespace ArabicSupport.Core
 
             string result = Fonts.HarakatMapper.Apply(ProcessUncached(original, maxWidth, font));
 
-            // A label that fits on one line comes back identical to its input.
-            // Return the original instance in that case: later "did anything
-            // change?" checks become a pointer compare instead of a
-            // character-by-character compare, and the cache does not keep a
-            // second copy of the same string.
+            // A label that fits on one line comes back identical to its input. Returning the
+            // original instance makes later "did it change?" checks a reference comparison
+            // and avoids keeping a second copy of the string in the cache.
             if (string.Equals(result, original))
                 result = original;
 
@@ -91,8 +89,8 @@ namespace ArabicSupport.Core
 
                 if (!ArabicDetector.ContainsArabic(paragraph))
                 {
-                    // A list entry with no Arabic of its own ("  - Ruiz": the game puts a colonist's
-                    // name after the dash) inside an Arabic label gets its dash at the right end too.
+                    // A list entry without Arabic of its own ("  - Ruiz", a colonist's name after
+                    // a dash) inside an Arabic label gets its dash on the right-hand side too.
                     string entry = DisplayText.MirrorListMarker(paragraph, protectedResult.Text, placeholders);
 
                     string restored = PlaceholderProtector.Restore(entry, placeholders);
@@ -105,11 +103,10 @@ namespace ArabicSupport.Core
                     continue;
                 }
 
-                // Shape and order the text before it is measured or wrapped:
-                // a line has to be broken by the width of the glyphs that will
-                // really be drawn, and the direction that comes out of the
-                // bidi pass decides which end of the paragraph the first line
-                // starts at. Visual translation text is returned untouched.
+                // Shape and order the text before measuring it: lines must break by the
+                // width of the glyphs that are drawn, and the paragraph direction from the
+                // bidi pass decides which end the first line starts at. Text that is
+                // already in visual order is returned unchanged.
                 string normalized = DisplayText.Normalize(paragraph, out bool rightToLeft, placeholders);
 
                 var protectedParagraph = new PlaceholderProtector.ProtectedText
@@ -123,9 +120,9 @@ namespace ArabicSupport.Core
 
                 allLines.AddRange(wrapResult.Lines);
 
-                // Tag balance is a property of the logical paragraph, not of the
-                // order its characters ended up in, so the state that carries to
-                // the next paragraph comes from the original text.
+                // Tag balance belongs to the logical paragraph, not to the reordered
+                // characters, so the state carried to the next paragraph is computed
+                // from the original text.
                 carryState = string.Equals(normalized, paragraph, System.StringComparison.Ordinal)
                     ? wrapResult.ExitTagState
                     : PlaceholderProtector.AdvanceTagState(carryState, paragraph, placeholders);

@@ -9,25 +9,24 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Keeps the priority numbers of the Work tab where the game puts them.
+    /// Keeps the Work tab's priority numbers at the position the game gives them.
     ///
-    /// The "vertical offset" sliders of the settings window move the text of a
-    /// font size up or down. The Work tab draws its priority numbers (1, 2, 3, 4)
-    /// with the same Medium text, so they moved with the sliders and ended up
-    /// off-centre in their boxes. This patch takes the vertical offset off
-    /// while a priority number is drawn and puts it back right after, so the
-    /// sliders only affect words. The size and the font stay as chosen.
+    /// The vertical-offset sliders of the settings window shift all text of a font
+    /// size. The Work tab draws its priority numbers (1, 2, 3, 4) with the same
+    /// Medium text, so they would move with the sliders and sit off-centre in their
+    /// boxes. This patch removes the offset while a priority number is drawn and
+    /// restores it afterwards, so the sliders affect words only. Size and font are
+    /// unchanged.
     ///
-    /// Two methods are hooked: the one that draws the box with its number
-    /// (WidgetsWork.DrawWorkBoxFor) and the Work tab's table cell that calls it
-    /// (PawnColumnWorker_WorkPriority.DoCell), in case a game version draws the
-    /// number in the cell itself. Both are looked up by name, so a different
-    /// signature in another game version cannot stop the mod from loading; a
-    /// method that is not found is simply left alone. Nested calls are counted
-    /// by FontManager, so hooking both costs nothing extra.
+    /// Two methods are hooked: WidgetsWork.DrawWorkBoxFor, which draws the box and
+    /// its number, and PawnColumnWorker_WorkPriority.DoCell, the table cell that
+    /// calls it (for game versions that draw the number in the cell itself). Both are
+    /// resolved by name, so a different signature in another game version cannot
+    /// prevent the mod from loading, and a method that is not found is skipped.
+    /// FontManager counts nested calls, so hooking both is harmless.
     ///
-    /// The same patch serves the 1.5 / 1.6 and the 1.7 build: each has its own
-    /// FontManager with the same two methods.
+    /// The 1.5 / 1.6 and 1.7 builds share this patch; each has its own FontManager
+    /// that provides the same two methods.
     /// </summary>
     [HarmonyPatch]
     public static class Patch_WorkPriorityNumbers
@@ -60,7 +59,7 @@ namespace ArabicSupport.Patches
             return FindTargets();
         }
 
-        // Looked up once: Prepare and TargetMethods both ask, and a type search walks every loaded assembly.
+        // Resolved once: Prepare and TargetMethods both need the result, and a type search walks every loaded assembly.
         private static List<MethodBase> targetCache;
 
         private static IEnumerable<MethodBase> FindTargets()
@@ -88,14 +87,14 @@ namespace ArabicSupport.Patches
             return found;
         }
 
-        // __state: true when this call took the offset off, so only then is it put back.
+        // __state: true when this call removed the offset, so only then is it restored.
         public static void Prefix(out bool __state)
         {
             __state = true;
             FontManager.SuspendVerticalOffset();
         }
 
-        // A Finalizer runs even when the game's method throws: the offset must always come back.
+        // A finalizer runs even when the game's method throws, so the offset is always restored.
         public static Exception Finalizer(Exception __exception, bool __state)
         {
             if (__state)

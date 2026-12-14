@@ -4,26 +4,23 @@ using ArabicSupport.Utils;
 namespace ArabicSupport.Core
 {
     /// <summary>
-    /// Keeps an English phrase (or a number next to one) in one piece while an
-    /// Arabic line is wrapped.
+    /// Keeps an English phrase (or a number next to one) in one piece while an Arabic
+    /// line is wrapped.
     ///
-    /// The wrapper scans the already-reordered words from the end, because the
-    /// first line of an Arabic paragraph is at the right end of the string.
-    /// That is right for Arabic words, but an English run such as a colonist's
-    /// name ("Randall Elliott") is NOT reversed by the reordering: its words
-    /// stay in their own left-to-right order. Scanned from the end, its words
-    /// would come out in the wrong order the moment a line breaks inside it.
+    /// The wrapper scans the reordered words from the end, because the first line of an
+    /// Arabic paragraph is at the right end of the string. That is correct for Arabic
+    /// words, but an English run such as a colonist's name ("Randall Elliott") keeps
+    /// its own left-to-right order after reordering. Scanned from the end, its words
+    /// would appear in the wrong order whenever a line broke inside the run.
     ///
-    /// The fix needs no reshaping and no reordering of anything: a run of two or
-    /// more such words is handed to the wrapper as ONE word, so a line can only
-    /// break before or after it. A run wider than a whole line is left on a line
-    /// of its own; the game then wraps it left to right, which is its natural
-    /// order. Text that has no such run comes back untouched (same array).
+    /// A run of two or more such words is therefore passed to the wrapper as one word,
+    /// so a line can only break before or after it. A run wider than a whole line is
+    /// left on a line of its own, and the game wraps it left to right, which is its
+    /// natural order. Text without such a run is returned unchanged (same array).
     ///
-    /// A number next to an English word is kept with it (the Unicode bidi rules
-    /// treat it as part of the run). Punctuation between two English words is too.
-    /// Either way the characters only get a smaller choice of break points; their
-    /// order on screen never changes.
+    /// A number next to an English word is kept with it, as the Unicode bidi rules treat
+    /// it as part of the run, and so is punctuation between two English words. The
+    /// characters only lose break points; their on-screen order never changes.
     /// </summary>
     internal static class LatinRunGlue
     {

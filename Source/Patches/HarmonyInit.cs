@@ -5,6 +5,10 @@ using Verse;
 
 namespace ArabicSupport.Patches
 {
+    /// <summary>
+    /// Applies every [HarmonyPatch] class of this assembly at game startup. A patch
+    /// that fails is logged and skipped so the others still apply.
+    /// </summary>
     [StaticConstructorOnStartup]
     public static class HarmonyInit
     {

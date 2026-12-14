@@ -7,15 +7,13 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Patches Text.CalcHeight so it measures the already-wrapped text,
-    /// matching what Widgets.Label will draw. Lets the ORIGINAL
-    /// Text.CalcHeight run on the pre-wrapped result rather than bypassing
-    /// it, since Verse's own measurement is font/size-specific in ways
-    /// GUI.skin.label.CalcHeight is not.
+    /// Makes Text.CalcHeight measure the same wrapped text that Widgets.Label draws.
+    /// The prefix replaces the text with its processed form and lets the original
+    /// method measure that, so the result keeps Verse's font and size handling.
     ///
-    /// Runs for every Text.CalcHeight call in the game, so the cheap,
-    /// thread-safe rejections come first and the main-thread check only
-    /// runs for text that really contains Arabic.
+    /// This runs for every Text.CalcHeight call in the game, so the cheap,
+    /// thread-safe rejections come first and the main-thread check only applies
+    /// to text that contains Arabic.
     /// </summary>
     [HarmonyPatch(typeof(Text), nameof(Text.CalcHeight), new[] { typeof(string), typeof(float) })]
     [HarmonyPriority(Priority.Last)]
@@ -30,9 +28,9 @@ namespace ArabicSupport.Patches
 
             try
             {
-                // Text.WordWrap is off: the game wants ONE line here (buttons,
-                // architect menu tabs...). Wrapping it anyway made a second
-                // line that spilled over the text around it. Width 0 = no wrap.
+                // With Text.WordWrap off the game expects a single line (buttons, architect
+                // tabs, ...), so wrapping anyway would add a line that overlaps its
+                // surroundings. A width of 0 means "do not wrap".
                 text = FullPipeline.ProcessKnownArabic(text, Text.WordWrap ? width : 0f, Text.Font);
             }
             catch (Exception ex)

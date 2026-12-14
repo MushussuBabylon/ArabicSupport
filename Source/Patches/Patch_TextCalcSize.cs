@@ -10,19 +10,18 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Measures the same text the label will draw.
+    /// Makes Text.CalcSize measure the same text that the label draws.
     ///
-    /// A logical Arabic string has to be shaped and reordered before it is
-    /// measured: a presentation form is not the same width as the base letter
-    /// it came from, so measuring the raw string and drawing the processed one
-    /// is how labels end up clipped or overlapping. Widgets.Label and
-    /// Text.CalcHeight already go through the same pipeline; this closes the
-    /// last measurement path, Text.CalcSize.
+    /// A logical Arabic string must be shaped and reordered before it is measured,
+    /// because a presentation form is not the same width as the base letter it
+    /// replaces. Measuring the raw string while drawing the processed one produces
+    /// clipped or overlapping labels. Widgets.Label and Text.CalcHeight already use
+    /// the same pipeline; this patch covers the remaining measurement path.
     ///
-    /// Every overload whose first parameter is a string is patched, because
-    /// the exact set differs between game versions. The work is cached by the
-    /// string's content (see NormalizedTextCache): these calls run for every
-    /// label on screen, every frame.
+    /// Every static overload whose first parameter is a string is patched, since the
+    /// set of overloads differs between game versions. Results are cached by string
+    /// content (see NormalizedTextCache) because these calls run for every label on
+    /// screen, every frame.
     /// </summary>
     [HarmonyPatch]
     public static class Patch_TextCalcSize

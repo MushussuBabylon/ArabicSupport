@@ -3,16 +3,15 @@ using System;
 namespace ArabicSupport.TextInput
 {
     /// <summary>
-    /// The Unicode Bidirectional Algorithm (UAX #9), for text that Unity's
-    /// legacy IMGUI renderer would otherwise draw in logical order.
+    /// The Unicode Bidirectional Algorithm (UAX #9), for text that Unity's legacy
+    /// IMGUI renderer would otherwise draw in logical order.
     ///
-    /// Scope: everything except the explicit directional formatting characters
-    /// (LRE, RLE, LRO, RLO, PDF, and the isolates LRI, RLI, FSI, PDI). Those
-    /// are zero-width controls; the generated class table maps them to BN, so
-    /// they are ignored rather than obeyed. Game text does not contain them,
-    /// and ignoring them is what every plain "bidi for UI text" layer does.
+    /// Scope: all rules except the explicit directional formatting characters (LRE,
+    /// RLE, LRO, RLO, PDF and the isolates LRI, RLI, FSI, PDI). These are zero-width
+    /// controls that the generated class table maps to BN, so they are ignored rather
+    /// than applied. Game text does not contain them.
     ///
-    /// What is implemented, in rule order:
+    /// Implemented rules:
     ///   P2/P3  paragraph direction from the first strong character
     ///   W1-W7  weak types (marks, numbers, separators, terminators)
     ///   N0     paired brackets, including the mirroring they imply
@@ -22,8 +21,8 @@ namespace ArabicSupport.TextInput
     ///   L2     reordering to visual order
     ///   L4     mirrored glyphs at odd levels
     ///
-    /// The character classes, bracket pairs and mirror pairs are generated
-    /// from the Unicode Character Database by ucd/generate.py (BidiData.cs).
+    /// The character classes, bracket pairs and mirror pairs come from the Unicode
+    /// Character Database and are stored as generated tables in BidiData.cs.
     /// </summary>
     public static class UnicodeBidi
     {
@@ -32,11 +31,10 @@ namespace ArabicSupport.TextInput
         {
             int value = c;
 
-            // Private-use characters stand in for something that is not text:
-            // the placeholders and rich-text tags the pipeline protects, and
-            // the pre-placed harakat of the mod's fonts. They have no
-            // direction of their own, so they are neutrals; treating them as
-            // Latin would cut an Arabic run in two around every tag.
+            // Private-use characters stand in for something that is not text: the
+            // placeholders and tags the pipeline protects, and the pre-placed harakat
+            // of the mod's fonts. They have no direction of their own, so they are
+            // neutrals; treating them as Latin would split an Arabic run around every tag.
             if (value >= 0xE000 && value <= 0xF8FF)
                 return BidiClass.ON;
 
@@ -59,7 +57,7 @@ namespace ArabicSupport.TextInput
             return BidiClass.L;
         }
 
-        /// <summary>A strong right-to-left letter (Arabic, Hebrew, Syriac...).</summary>
+        /// <summary>True for a strong right-to-left letter (Arabic, Hebrew, Syriac, ...).</summary>
         public static bool IsStrongRtl(char c)
         {
             BidiClass type = ClassOf(c);
@@ -67,10 +65,9 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// P2/P3: the paragraph direction, from the first strong character.
-        /// 1 = right-to-left, 0 = left-to-right. Text with no strong character
-        /// at all (digits, punctuation, an empty string) takes
-        /// <paramref name="defaultLevel"/>.
+        /// P2/P3: the paragraph direction, taken from the first strong character
+        /// (1 = right-to-left, 0 = left-to-right). Text with no strong character
+        /// (digits, punctuation, an empty string) gets <paramref name="defaultLevel"/>.
         /// </summary>
         public static int ParagraphLevel(string text, int defaultLevel = 0)
         {
@@ -92,13 +89,13 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// The visual order of <paramref name="text"/>, read left to right in
-        /// the order a left-to-right renderer draws it.
+        /// The visual order of <paramref name="text"/>: the order in which a left-to-right
+        /// renderer draws its characters.
         ///
-        /// order[k] is the index in <paramref name="text"/> of the character
-        /// drawn at position k. <paramref name="levels"/> holds the resolved
-        /// embedding level of every input character (1 = right-to-left run,
-        /// 2 = left-to-right run inside a right-to-left paragraph, and so on).
+        /// order[k] is the index in <paramref name="text"/> of the character drawn at
+        /// position k. <paramref name="levels"/> receives the resolved embedding level of
+        /// every input character (1 = right-to-left run, 2 = left-to-right run inside a
+        /// right-to-left paragraph, and so on).
         /// </summary>
         public static int[] VisualOrder(string text, int paragraphLevel, out byte[] levels)
         {
@@ -121,9 +118,8 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// Reorders <paramref name="text"/> for a left-to-right renderer and
-        /// mirrors the glyphs that must be mirrored. The paragraph direction is
-        /// detected from the text (P2/P3).
+        /// Reorders <paramref name="text"/> for a left-to-right renderer and mirrors the
+        /// glyphs that require it. The paragraph direction is detected from the text (P2/P3).
         /// </summary>
         public static string Reorder(string text, out int paragraphLevel)
         {
@@ -131,7 +127,7 @@ namespace ArabicSupport.TextInput
             return Reorder(text, paragraphLevel);
         }
 
-        /// <summary>Same as <see cref="Reorder(string, out int)"/> with a known paragraph direction.</summary>
+        /// <summary>Same as <see cref="Reorder(string, out int)"/>, with a given paragraph direction.</summary>
         public static string Reorder(string text, int paragraphLevel)
         {
             if (string.IsNullOrEmpty(text))
@@ -145,7 +141,7 @@ namespace ArabicSupport.TextInput
                 int src = order[k];
                 char c = text[src];
 
-                // L4: at an odd level the glyph is drawn mirrored.
+                // L4: glyphs at an odd level are drawn mirrored.
                 if ((levels[src] & 1) != 0)
                     c = Mirror(c);
 
@@ -178,15 +174,12 @@ namespace ArabicSupport.TextInput
             return c;
         }
 
-        // ------------------------------------------------------------------
-        //  The algorithm itself
-        // ------------------------------------------------------------------
+        // ---- The algorithm ----
 
         /// <summary>
-        /// Runs the rules that decide a level for every character, and returns
-        /// the indices of the characters that take part in reordering (BN is
-        /// removed, X9). <paramref name="levels"/> receives the resolved
-        /// levels of all characters.
+        /// Runs the rules that assign a level to every character and returns the indices
+        /// of the characters that take part in reordering (BN is removed, X9).
+        /// <paramref name="levels"/> receives the resolved levels of all characters.
         /// </summary>
         private static int[] Resolve(string text, int paragraphLevel, byte[] levels)
         {
@@ -200,9 +193,9 @@ namespace ArabicSupport.TextInput
             {
                 BidiClass type = ClassOf(text[i]);
 
-                // X9 removes BN characters from the algorithm. They are
-                // zero-width, so treating them as neutrals keeps them in place
-                // next to the text they belong to without changing the layout.
+                // X9 removes BN characters from the algorithm. They are zero-width, so
+                // treating them as neutrals keeps them next to the text they belong to
+                // without changing the layout.
                 if (type == BidiClass.BN)
                     type = BidiClass.ON;
 
@@ -213,7 +206,6 @@ namespace ArabicSupport.TextInput
 
             if (m == 0)
                 return Array.Empty<int>();
-
 
             BidiClass sos = paragraphLevel == 1 ? BidiClass.R : BidiClass.L;
             BidiClass eos = sos;
@@ -261,7 +253,7 @@ namespace ArabicSupport.TextInput
                     types[i] = BidiClass.R;
             }
 
-            // W4/W5/W6 need neighbours, so work on the active sequence.
+            // W4: a single separator between two numbers of the same type joins them.
             for (int k = 0; k < m; k++)
             {
                 int i = active[k];

@@ -3,21 +3,19 @@ using System.Collections.Generic;
 namespace ArabicSupport.Caching
 {
     /// <summary>
-    /// Bounded cache made of two dictionaries ("hot" and "cold") instead of a
-    /// dictionary plus an LRU linked list.
+    /// Bounded cache built from two dictionaries ("hot" and "cold"), approximating an
+    /// LRU without a linked list.
     ///
-    /// New entries go into hot. When hot is full, the two swap roles: hot
-    /// becomes cold, and the old cold generation is cleared and reused as
-    /// the new hot one. A hit in cold copies the entry back into hot, so
-    /// anything used since the last swap survives the next one - the same
-    /// "no mass eviction hitch" property as a true LRU, but:
+    /// New entries go into hot. When hot is full the two swap roles: hot becomes cold
+    /// and the old cold generation is cleared and reused as the new hot one. A hit in
+    /// cold copies the entry back into hot, so anything used since the last swap
+    /// survives the next one. Compared with a true LRU:
     ///   * a hit in hot is a single dictionary lookup, with no list re-linking,
-    ///   * no LinkedListNode is allocated per entry (no garbage),
+    ///   * no per-entry node is allocated,
     ///   * the dictionaries are reused, so steady state allocates nothing.
     ///
-    /// Not thread-safe. Every caller in this mod is main-thread only (guarded
-    /// by UnityData.IsInMainThread in the Harmony patches), so the locks the
-    /// old caches took on every lookup were pure overhead.
+    /// Not thread-safe. Every caller is main-thread only (guarded by
+    /// UnityData.IsInMainThread in the Harmony patches), so no locking is needed.
     /// </summary>
     internal sealed class GenerationalCache<TKey, TValue>
     {

@@ -6,12 +6,15 @@ using System.Text.RegularExpressions;
 namespace ArabicSupport.Core
 {
     /// <summary>
-    /// Protects placeholders and rich-text tags from being split apart by
-    /// word wrapping.
+    /// Protects placeholders and rich-text tags from being split by shaping, reordering
+    /// and word wrapping.
     ///
-    /// Rich-text tags are protected INDIVIDUALLY rather than as one complete
-    /// <color>...</color> span. This is necessary because a colored span can
-    /// itself wrap across multiple output lines.
+    /// Each placeholder (a {0} token, a tag such as a color tag, a [bracketed] or
+    /// (*...) marker, "->") is replaced by one private-use character from U+E000 on
+    /// and restored after wrapping. Tags are protected individually rather than as a
+    /// whole span, because a formatted span can itself wrap across several lines; the
+    /// open-tag state is therefore tracked per line and re-applied where a line starts
+    /// and ends (see AdvanceTagState and WrapLineWithTagState).
     /// </summary>
     public static class PlaceholderProtector
     {
@@ -20,8 +23,9 @@ namespace ArabicSupport.Core
             RegexOptions.Compiled
         );
 
+        // Markers occupy U+E000-U+E3FF. U+E400-U+EE6F is reserved for the pre-placed
+        // harakat glyphs of the mod's fonts (see HarakatMapper).
         private const char MarkerBase = '\uE000';
-        // E400-EE6F holds the pre-placed harakat of the mod's fonts (HarakatMapper).
         private const char MarkerEnd = '\uE3FF';
 
         private const int MaxMarkerCount =
@@ -38,18 +42,24 @@ namespace ArabicSupport.Core
         private static readonly List<OpenTag> EmptyTagState =
             new List<OpenTag>(0);
 
+        /// <summary>Text with its placeholders replaced by markers, plus the replaced strings in marker order.</summary>
         public struct ProtectedText
         {
             public string Text;
             public List<string> Placeholders;
         }
 
+        /// <summary>A rich-text tag that has been opened and not yet closed.</summary>
         public struct OpenTag
         {
             public string Name;
             public string OpenText;
         }
 
+        /// <summary>
+        /// Replaces every placeholder in <paramref name="line"/> with a marker. Text that
+        /// contains none is returned as is. Placeholders beyond the marker range stay in place.
+        /// </summary>
         public static ProtectedText Protect(string line)
         {
             if (string.IsNullOrEmpty(line))
@@ -98,6 +108,7 @@ namespace ArabicSupport.Core
             };
         }
 
+        /// <summary>Replaces every marker with the placeholder it stands for.</summary>
         public static string Restore(string text, List<string> placeholders)
         {
             if (string.IsNullOrEmpty(text))
@@ -136,8 +147,8 @@ namespace ArabicSupport.Core
         }
 
         /// <summary>
-        /// Restores placeholders for width measurement, but rich-text tags
-        /// themselves contribute zero visible width.
+        /// Restores placeholders for width measurement. Rich-text tags are dropped
+        /// because they have no visible width.
         /// </summary>
         public static string RestoreForMeasurement(string text, List<string> placeholders)
         {
@@ -149,7 +160,7 @@ namespace ArabicSupport.Core
 
             int maxMarkerExclusive = MarkerBase + placeholders.Count;
 
-            // Most words carry no marker at all - skip the rebuild for them.
+            // Most words contain no marker, so skip the rebuild for them.
             bool hasMarker = false;
 
             for (int i = 0; i < text.Length; i++)
@@ -210,11 +221,17 @@ namespace ArabicSupport.Core
             return i > start ? token.Substring(start, i - start) : string.Empty;
         }
 
+        /// <summary>The tag state at the start of a text: no tag is open. Shared instance; do not modify.</summary>
         public static List<OpenTag> EmptyState()
         {
             return EmptyTagState;
         }
 
+        /// <summary>
+        /// Returns the open-tag stack after <paramref name="protectedChunk"/>: opening
+        /// tags are pushed and closing tags pop the matching entry. The input stack is
+        /// never modified; it is returned itself when the chunk changes nothing.
+        /// </summary>
         public static List<OpenTag> AdvanceTagState(
             List<OpenTag> stack,
             string protectedChunk,
@@ -268,6 +285,10 @@ namespace ArabicSupport.Core
             return next ?? stack;
         }
 
+        /// <summary>
+        /// Makes one wrapped line a well-formed rich-text fragment: re-opens the tags that
+        /// were open when the line starts and closes those still open when it ends.
+        /// </summary>
         public static string WrapLineWithTagState(
             string restoredLine,
             List<OpenTag> entering,

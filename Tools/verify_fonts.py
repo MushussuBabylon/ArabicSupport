@@ -28,7 +28,7 @@ What it checks (FAIL = something is broken, WARN = look at it, ok = fine):
                   every folder in LoadFolders.xml exists, C# files have balanced brackets
   C#              for each build configuration of Source/ArabicSupport.csproj (Release = 1.5/1.6, Release17 = 1.7): the right
                   files are compiled, no type is defined twice, every Type.Member used on the mod's own types is
-                  declared, Harmony patch classes are complete (a structural check: no C# compiler was available)
+                  declared, Harmony patch classes are complete (a structural check, not a build)
 
 The simulation uses FreeType (through Pillow): the same rasteriser family and hinting bytecode Unity uses, glyph by glyph
 and left to right like the mod's text. It is NOT RimWorld: nothing here replaces looking at the fonts in the game.
@@ -460,7 +460,7 @@ def references():
     for p in sorted((ROOT / "Source").rglob("*.cs")):
         if not balanced(p.read_text(encoding="utf-8")):
             bad.append(p.relative_to(ROOT).as_posix())
-    check(not bad, f"all {len(list((ROOT / 'Source').rglob('*.cs')))} C# files have balanced brackets and #if blocks (a compiler was not available)", ", ".join(bad), warn_only=False)
+    check(not bad, f"all {len(list((ROOT / 'Source').rglob('*.cs')))} C# files have balanced brackets and #if blocks", ", ".join(bad), warn_only=False)
 
 
 def strip_cs(src: str) -> str:
@@ -546,7 +546,7 @@ def balanced(src: str) -> bool:
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# C#: what each build configuration compiles. No C# compiler was available, so this is a structural check, not a build.
+# C#: what each build configuration compiles. This is a structural check, not a build.
 SRC = ROOT / "Source"
 CS_CONFIGS = {"Release": set(), "Release17": {"RW17"}}      # configuration -> conditional compilation symbols
 TYPE_RX = re.compile(r"\b((?:(?:public|internal|private|protected|static|sealed|abstract|partial)\s+)*)"
@@ -681,7 +681,7 @@ def type_members(code: str, span: dict) -> set:
 
 
 def csharp():
-    section("C# per build configuration (structural check - no C# compiler was available)")
+    section("C# per build configuration (structural check)")
     code_of, files_of = {}, {}
     for config, symbols in CS_CONFIGS.items():
         files_of[config] = cs_files(config)

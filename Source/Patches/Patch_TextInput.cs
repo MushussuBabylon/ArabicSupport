@@ -10,56 +10,52 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Makes typing Arabic work in RimWorld text fields (pawn and animal
-    /// names, search boxes, rename dialogs, notes...).
+    /// Makes typing Arabic work in RimWorld text fields (pawn and animal names, search
+    /// boxes, rename dialogs, notes, ...).
     ///
-    /// Why nothing appears without it: Unity's text field only inserts a
-    /// typed character if the field's font has a glyph for it
-    /// (Font.HasCharacter). Fonts made for pre-shaped text often have the
-    /// joined presentation forms (U+FE70-U+FEFC) but not the base letters
-    /// (U+0621-U+064A) a keyboard produces, so every keystroke is silently
-    /// dropped. And even when the font does have them, Unity inserts them
-    /// unjoined and left-to-right.
+    /// Why it is needed: Unity's text field inserts a typed character only if the field's
+    /// font has a glyph for it (Font.HasCharacter). Fonts made for pre-shaped text often
+    /// contain the joined presentation forms (U+FE70-U+FEFC) but not the base letters
+    /// (U+0621-U+064A) that a keyboard produces, so every keystroke would be silently
+    /// dropped. Even when the font has them, Unity inserts them unjoined and left to right.
     ///
-    /// What this does, for Widgets.TextField / Widgets.TextArea:
-    ///  - typing at the "end" of the text (where the next letter is the last
-    ///    one in reading order) is handled here: the typed letter is added to
-    ///    the logical text, which is re-shaped and re-ordered into the same
-    ///    visual form the translation uses, and handed back to the field.
-    ///  - typing anywhere else: the letter is swapped for its isolated form
-    ///    (a glyph the font has) so Unity accepts it, then the edited line is
-    ///    re-shaped afterwards.
-    ///  - Backspace / Delete follow reading order inside Arabic text.
-    ///  - pasted Arabic is re-shaped after the edit.
+    /// Behavior for Widgets.TextField and Widgets.TextArea:
+    ///  - Typing at the "end" of the text (where the next letter is the last one in reading
+    ///    order) is handled here: the letter is added to the logical text, which is
+    ///    reshaped and reordered into the same visual form the translation uses and handed
+    ///    back to the field.
+    ///  - Typing anywhere else: the letter is swapped for its isolated form (a glyph the
+    ///    font has) so that Unity accepts it, and the edited line is reshaped afterwards.
+    ///  - Backspace and Delete follow reading order inside Arabic text.
+    ///  - Pasted Arabic is reshaped after the edit.
     ///
-    /// The stored text is visual, exactly like the translation, so it shows
-    /// correctly everywhere the game draws it (nameplates, labels, saves).
+    /// The stored text is visual, exactly like the translation, so it displays correctly
+    /// wherever the game draws it (nameplates, labels, saved games).
     ///
-    /// Three small patch classes (one per Widgets overload) share this core.
-    /// Typed parameters are used instead of Harmony's object[] __args, so a
-    /// text field that is merely drawn (every frame) costs one int compare
-    /// and allocates nothing.
+    /// Three small patch classes (one per Widgets overload) share this core. They use typed
+    /// parameters instead of Harmony's object[] __args, so a text field that is merely drawn
+    /// (every frame) costs one integer comparison and allocates nothing.
     ///
-    /// Only the outermost patched call does any work (depth), so wrappers
-    /// such as TextField(rect, text, max, regex) -> TextField(rect, text)
-    /// are not processed twice.
+    /// Only the outermost patched call does any work (see depth), so wrappers such as
+    /// TextField(rect, text, max, regex) calling TextField(rect, text) are not processed twice.
     /// </summary>
     public static class TextInputCore
     {
         /// <summary>
-        /// Arabic-Indic digits typed on some Arabic layouts (U+0660-U+0669,
-        /// U+06F0-U+06F9) are converted to 0-9. The game's numbers are 0-9,
-        /// and the font may not have the Arabic-Indic digit glyphs.
+        /// Converts the Arabic-Indic digits typed on some layouts (U+0660-U+0669,
+        /// U+06F0-U+06F9) to 0-9, because the game's numbers are 0-9 and the font may
+        /// lack the Arabic-Indic digit glyphs.
         /// </summary>
         private const bool ConvertArabicIndicDigits = true;
 
+        /// <summary>Per-call state handed from the prefix to the postfix.</summary>
         public struct InputState
         {
             public bool Outer;          // this call is the outermost patched call
             public string Original;     // text as the caller passed it in (set on key events only)
-            public bool Handled;        // we produced the final text ourselves
+            public bool Handled;        // this patch produced the final text itself
             public bool Changed;        // ... and it differs from Original
-            public bool HasAnchor;      // visual index of the edit is known
+            public bool HasAnchor;      // the visual index of the edit is known
             public int Anchor;
             public bool Inserted;       // a character was inserted by Unity
         }
@@ -68,8 +64,7 @@ namespace ArabicSupport.Patches
         private static bool loggedFirstKey;
         private static bool loggedRenormalizeFailure;
 
-        // ------------------------------------------------------------------
-        // Entry points used by the three patch classes
+        // ---- Entry points used by the three patch classes ----
 
         public static void Prefix(Rect rect, ref string text, int maxLength, Regex validator, bool readOnly,
             out InputState state)
@@ -80,8 +75,8 @@ namespace ArabicSupport.Patches
 
             if (!state.Outer || readOnly) return;
 
-            // Cheapest rejection first: this runs for every text field on
-            // every GUI event (layout, repaint, mouse...), not just typing.
+            // Cheapest rejection first: this runs for every text field on every GUI event
+            // (layout, repaint, mouse, ...), not only for typing.
             Event e = Event.current;
             if (e == null || e.type != EventType.KeyDown) return;
 
@@ -108,7 +103,7 @@ namespace ArabicSupport.Patches
             }
             catch (Exception ex)
             {
-                Log.ErrorOnce($"[Arabic Support] Text input (postfix) failed: {ex}", 102783472);
+                Log.ErrorOnce($"[Arabic Support] Text input (postfix) failed: {ex}", 102783474);
             }
         }
 
@@ -117,13 +112,13 @@ namespace ArabicSupport.Patches
             if (depth > 0) depth--;
         }
 
-        // ------------------------------------------------------------------
+        // ---- Implementation ----
 
         private static void PostfixImpl(Rect rect, ref string result, InputState state)
         {
             if (state.Handled)
             {
-                // Our own edit: the event was consumed, so Unity did not
+                // This patch made the edit and consumed the event, so Unity did not
                 // raise GUI.changed for it.
                 if (state.Changed) GUI.changed = true;
                 return;
@@ -169,7 +164,7 @@ namespace ArabicSupport.Patches
         {
             string current = text ?? string.Empty;
 
-            // Lets the postfix re-shape edits Unity makes itself (paste, cut...).
+            // Lets the postfix reshape edits that Unity makes itself (paste, cut, ...).
             state.Original = current;
 
             char ch = e.character;
@@ -202,7 +197,7 @@ namespace ArabicSupport.Patches
 
             bool arabicLetter = ArabicShaper.IsShapeableBase(ch);
 
-            // Plain English typing into an English field: leave it to Unity.
+            // Plain English typing into an English field is left to Unity.
             if (!arabicLetter && !ArabicDetector.ContainsArabic(text))
                 return;
 
@@ -212,10 +207,10 @@ namespace ArabicSupport.Patches
                 Log.Message($"[Arabic Support] Arabic key input detected (U+{(int)ch:X4}); text input handling is active.");
             }
 
-            // English/digits typed so far were inserted by Unity itself, in
-            // normal left-to-right order - that text IS the logical text. The
-            // first Arabic letter typed at its end continues it ("Bob" then
-            // Arabic gives "Bob <arabic>", not the reverse).
+            // English text and digits typed so far were inserted by Unity itself in normal
+            // left-to-right order, so that text is already the logical text. The first Arabic
+            // letter typed at its end continues it ("Bob" followed by Arabic gives
+            // "Bob <arabic>", not the reverse).
             bool latinPrefix = arabicLetter && ed != null &&
                                ed.cursorIndex == text.Length &&
                                !ArabicDetector.ContainsArabic(text);
@@ -230,7 +225,7 @@ namespace ArabicSupport.Patches
                 return;
             }
 
-            // Anywhere else: give Unity a glyph it will accept; the postfix fixes the shaping.
+            // Anywhere else: give Unity a glyph it will accept; the postfix corrects the shaping.
             if (arabicLetter && ArabicShaper.TryGetIsolated(ch, out char isolated))
                 e.character = isolated;
 
@@ -281,7 +276,7 @@ namespace ArabicSupport.Patches
             {
                 if (!ArabicText.IsOrderConsistent(text)) return;
 
-                // Nothing comes after the end of the text.
+                // Delete at the end of the text has nothing to remove.
                 if (!backspace)
                 {
                     e.Use();
@@ -303,9 +298,8 @@ namespace ArabicSupport.Patches
                 return;
             }
 
-            // Elsewhere in right-to-left text, the character that comes just
-            // before the caret in reading order is on its RIGHT (Backspace),
-            // the one just after it on its LEFT (Delete).
+            // Elsewhere in right-to-left text, the character just before the caret in reading
+            // order is on its right (Backspace) and the one just after it is on its left (Delete).
             int removeAt = backspace ? caret : caret - 1;
             if (removeAt < 0 || removeAt >= text.Length || !Bidi.IsStrongRtl(text[removeAt])) return;
 
@@ -317,7 +311,7 @@ namespace ArabicSupport.Patches
             ed.selectIndex = removeAt;
             e.Use();
 
-            // Not "Handled": the postfix still re-shapes the neighbours.
+            // Not marked Handled: the postfix still reshapes the neighboring letters.
             state.HasAnchor = true;
             state.Anchor = removeAt;
         }
@@ -337,7 +331,7 @@ namespace ArabicSupport.Patches
             state.Changed = true;
         }
 
-        // ------------------------------------------------------------------
+        // ---- Helpers ----
 
         private static bool IsArabicIndicDigit(char c)
         {
@@ -349,7 +343,7 @@ namespace ArabicSupport.Patches
             return (char)('0' + (c >= '\u06F0' ? c - '\u06F0' : c - '\u0660'));
         }
 
-        /// <summary>Unity would silently drop a character the font lacks; do the same instead of inserting a box.</summary>
+        /// <summary>True when the font can draw the character. Unity silently drops one it cannot, so this does the same instead of inserting an empty box.</summary>
         private static bool CanRender(TextEditor ed, char ch)
         {
             if (ch < 128 || ArabicShaper.IsShapeableBase(ch)) return true;
@@ -359,12 +353,11 @@ namespace ArabicSupport.Patches
         }
 
         /// <summary>
-        /// The TextEditor Unity keeps for the field that has keyboard focus,
-        /// if it belongs to THIS call (same text, same place on screen).
+        /// The TextEditor that Unity keeps for the field with keyboard focus, if it belongs
+        /// to this call (same text, same place on screen).
         ///
-        /// QueryStateObject (not GetStateObject): it never creates or replaces
-        /// a state object, so it cannot disturb a non-text control that
-        /// happens to have keyboard focus.
+        /// QueryStateObject is used instead of GetStateObject because it never creates or
+        /// replaces a state object, so it cannot disturb a non-text control that has focus.
         /// </summary>
         private static TextEditor FindEditor(Rect rect, string text)
         {
@@ -375,8 +368,8 @@ namespace ArabicSupport.Patches
             if (ed.text != text) return null;
             if (ed.controlID != 0 && ed.controlID != id) return null;
 
-            // Same field = same place. The editor's rect can be slightly
-            // inset from the one passed to Widgets, so compare by its center.
+            // The same field means the same place. The editor's rect can be slightly inset
+            // from the one passed to Widgets, so compare by its center.
             Rect p = ed.position;
             if (p.width > 0f && p.height > 0f)
             {
@@ -389,6 +382,7 @@ namespace ArabicSupport.Patches
         }
     }
 
+    /// <summary>Applies <see cref="TextInputCore"/> to Widgets.TextField(Rect, string).</summary>
     [HarmonyPatch(typeof(Widgets), nameof(Widgets.TextField), new[] { typeof(Rect), typeof(string) })]
     public static class Patch_TextField
     {
@@ -401,6 +395,7 @@ namespace ArabicSupport.Patches
         public static void Finalizer() => TextInputCore.Finalizer();
     }
 
+    /// <summary>Applies <see cref="TextInputCore"/> to Widgets.TextField(Rect, string, int, Regex).</summary>
     [HarmonyPatch(typeof(Widgets), nameof(Widgets.TextField), new[] { typeof(Rect), typeof(string), typeof(int), typeof(Regex) })]
     public static class Patch_TextFieldLimited
     {
@@ -414,6 +409,7 @@ namespace ArabicSupport.Patches
         public static void Finalizer() => TextInputCore.Finalizer();
     }
 
+    /// <summary>Applies <see cref="TextInputCore"/> to Widgets.TextArea(Rect, string, bool).</summary>
     [HarmonyPatch(typeof(Widgets), nameof(Widgets.TextArea), new[] { typeof(Rect), typeof(string), typeof(bool) })]
     public static class Patch_TextArea
     {

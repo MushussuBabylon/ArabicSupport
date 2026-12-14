@@ -3,31 +3,30 @@ using UnityEngine;
 namespace ArabicSupport.Fonts
 {
     /// <summary>
-    /// Puts harakat (fatha, tanween, shadda...) on top of their letter.
+    /// Positions harakat (fatha, tanween, shadda, ...) above their letter.
     ///
-    /// Unity's IMGUI cannot position combining marks: it draws a haraka
-    /// wherever the pen is, so in the translation's visual-order text (where a
-    /// haraka comes right BEFORE its letter) it lands at the letter's edge,
-    /// e.g. the tanween of "دائماً" sat next to the alef instead of above it.
+    /// Unity's IMGUI cannot position combining marks: it draws a haraka at the current
+    /// pen position. In visual-order text a haraka comes right before its letter, so it
+    /// would land at the letter's edge (for example the tanween of "دائماً" next to the
+    /// alef instead of above it).
     ///
-    /// Fonts built by Tools/build_fonts.py contain a copy of every haraka
-    /// already moved onto every letter (placed with the font's own anchors),
-    /// at fixed code points - no extra file is needed:
+    /// Fonts built by Tools/build_fonts.py contain a copy of every haraka already moved
+    /// onto every letter (placed with the font's own anchors) at fixed code points:
     ///     U+E400 + slot * 16 + k
     ///     slot: 0-124 = U+FE80-U+FEFC, 125-166 = U+0621-U+064A
     ///     k:    0-11  = the haraka (order of Marks below)
     ///           12-15 = fathatan/dammatan/fatha/damma drawn on top of a shadda
-    /// Must match HARAKAT_* in Tools/build_fonts.py.
+    /// These values must match HARAKAT_* in Tools/build_fonts.py.
     ///
-    /// Apply() runs inside the wrapping pipeline, i.e. only on a cache miss.
-    /// Fonts without the copies (game font, older bundles) are detected in
-    /// Refresh() and left alone.
+    /// Apply() runs inside the wrapping pipeline, so only on a cache miss. Fonts without
+    /// these glyphs (such as the game font) are detected in Refresh() and left alone.
     /// </summary>
     public static class HarakatMapper
     {
         private const int Pua = 0xE400;
         private const char Shadda = '\u0651';
 
+        /// <summary>True when the active font has the pre-placed harakat glyphs and the feature is enabled.</summary>
         public static bool Active { get; private set; }
 
         private static bool IsMark(char c) => (c >= '\u064B' && c <= '\u0655') || c == '\u0670';
@@ -67,9 +66,9 @@ namespace ArabicSupport.Fonts
 
 #if RW17
         /// <summary>
-        /// Called after the font changes (main thread). RimWorld 1.7's engine
-        /// cannot be asked whether a font has a glyph, so the caller reads the
-        /// font file's character map and says whether the probe glyph is in it.
+        /// Called after the font changes (main thread). RimWorld 1.7's engine cannot
+        /// report whether a font has a given glyph, so the caller reads the font file's
+        /// character map and passes whether the probe glyph is present.
         /// </summary>
         public static void Refresh(bool fontHasHarakatGlyphs, bool enabled)
         {
@@ -77,15 +76,15 @@ namespace ArabicSupport.Fonts
         }
 
         /// <summary>
-        /// The glyph used to recognise fonts made for this mod: tanween fath on
-        /// a final alef, the most common pair.
+        /// The glyph that identifies fonts built for this mod: tanween fath on a final
+        /// alef, the most common pair.
         /// </summary>
         public static int ProbeCodePoint => Pua + BaseSlot('\uFE8E') * 16 + 0;
 #else
         /// <summary>Called after the font changes (main thread).</summary>
         public static void Refresh(Font font, bool enabled)
         {
-            // Probe: tanween fath on a final alef, the most common pair.
+            // Probe glyph: tanween fath on a final alef, the most common pair.
             char probe = (char)(Pua + BaseSlot('\uFE8E') * 16 + 0);
             bool has = false;
             try { has = font != null && font.HasCharacter(probe); }
@@ -94,6 +93,7 @@ namespace ArabicSupport.Fonts
         }
 #endif
 
+        /// <summary>Turns the mapping off (used when the font is being replaced).</summary>
         public static void Disable() => Active = false;
 
         /// <summary>

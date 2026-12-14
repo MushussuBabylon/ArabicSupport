@@ -4,25 +4,24 @@ using ArabicSupport.Utils;
 namespace ArabicSupport.Caching
 {
     /// <summary>
-    /// One place to empty the text caches. The font manager has its own private
-    /// copy of this for font changes; the settings window uses these for the
-    /// wrapping options, whose results the processed-text cache would otherwise
-    /// keep serving.
+    /// Single entry point for emptying the text caches. The settings window calls it
+    /// when a wrapping option changes; the font manager keeps its own equivalent
+    /// for font changes.
     ///
-    /// MAIN THREAD ONLY, like the caches themselves.
+    /// Main thread only, like the caches themselves.
     /// </summary>
     public static class TextCaches
     {
-        /// <summary>Forget every wrapped label (a wrapping option changed). Measured widths stay valid.</summary>
+        /// <summary>Forgets every wrapped label (a wrapping option changed). Measured widths stay valid.</summary>
         public static void ClearProcessed()
         {
             ProcessedTextCache.Clear();
 
-            // Label sizes the game measured from the old text are stale as well.
+            // Label sizes the game measured from the previous text are stale as well.
             GameTextCaches.Reset();
         }
 
-        /// <summary>Forget everything: wrapped labels, measured widths and space widths.</summary>
+        /// <summary>Forgets everything: wrapped labels, normalized text, measured widths and space widths.</summary>
         public static void ClearAll()
         {
             ProcessedTextCache.Clear();

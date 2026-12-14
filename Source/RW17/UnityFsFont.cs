@@ -5,29 +5,27 @@ using System.Text;
 namespace ArabicSupport.Fonts
 {
     /// <summary>
-    /// Reads the TrueType font out of a ".fontbundle" (RimWorld 1.7 build only).
+    /// Extracts the TrueType font from a ".fontbundle" (RimWorld 1.7 build).
     ///
-    /// A .fontbundle is a small Unity AssetBundle (UnityFS container, LZ4) that
-    /// holds one dynamic Font. RimWorld 1.5 and 1.6 hand the bundle to Unity.
-    /// RimWorld 1.7 does not run on Unity: its engine (Waylith) takes the raw
-    /// bytes of a font file instead. So the bundle is opened here, its blocks
-    /// are decompressed, and the font is cut out of the result. The same
-    /// .fontbundle files therefore work on every supported game version.
+    /// A .fontbundle is a small Unity AssetBundle (UnityFS container, LZ4) holding one
+    /// dynamic Font. RimWorld 1.5 and 1.6 load the bundle through Unity, whereas the 1.7
+    /// engine (Waylith) takes the raw bytes of a font file. The bundle is therefore opened
+    /// here, its blocks are decompressed, and the font is cut out of the result, so the same
+    /// .fontbundle files work on every supported game version.
     ///
-    /// The font itself is easy to find: it is a TrueType file (sfnt) with a
-    /// "cmap" table that Unity stores as "int32 length + bytes". Tools/
-    /// fontbundle_to_ttf.py does the same steps in Python and was run on every
-    /// bundle of this repository (the stored length matched the font's own
-    /// table directory every time).
+    /// The font is located by scanning for an sfnt header whose table directory contains a
+    /// "cmap" table; Unity stores the font as "int32 length + bytes", and that length is
+    /// used when it is consistent. Tools/fontbundle_to_ttf.py performs the same extraction
+    /// in Python.
     ///
-    /// Only LZ4 and uncompressed bundles are understood (what
-    /// Tools/build_fonts.py writes). Anything else gives a clear message.
+    /// Only LZ4-compressed and uncompressed bundles are supported (the formats written by
+    /// Tools/build_fonts.py); other compression types are reported as an error.
     /// </summary>
     internal static class UnityFsFont
     {
         private const int MaxBundleBytes = 256 * 1024 * 1024;
 
-        /// <summary>The font file's bytes, or null (with the reason in error).</summary>
+        /// <summary>Returns the font file's bytes, or null with the reason in <paramref name="error"/>.</summary>
         public static byte[] Extract(byte[] file, out string error)
         {
             error = null;
@@ -51,10 +49,9 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // ------------------------------------------------------------------
-        // UnityFS container
+        // ---- UnityFS container ----
 
-        /// <summary>All blocks of the bundle, decompressed and joined.</summary>
+        /// <summary>Returns all blocks of the bundle, decompressed and concatenated.</summary>
         private static byte[] ReadBundleData(byte[] f, out string error)
         {
             error = null;
@@ -80,7 +77,7 @@ namespace ArabicSupport.Fonts
             byte[] packedInfo;
             if ((flags & 0x80) != 0)
             {
-                // The table of blocks is stored at the very end of the file.
+                // The block table is stored at the end of the file.
                 packedInfo = Slice(f, f.Length - packedInfoSize, packedInfoSize);
             }
             else
@@ -139,12 +136,13 @@ namespace ArabicSupport.Fonts
             return result;
         }
 
+        /// <summary>Decompresses one block according to the compression type in the low bits of its flags.</summary>
         private static byte[] Unpack(byte[] src, int size, int kind, out string error)
         {
             error = null;
 
             if (kind == 0)
-                return src;                        // stored
+                return src;                        // uncompressed
 
             if (kind == 2 || kind == 3)            // LZ4 / LZ4HC
                 return Lz4(src, size);
@@ -153,7 +151,7 @@ namespace ArabicSupport.Fonts
             return null;
         }
 
-        /// <summary>LZ4 block decompression.</summary>
+        /// <summary>Decompresses a raw LZ4 block into a buffer of the given size.</summary>
         private static byte[] Lz4(byte[] src, int size)
         {
             byte[] dst = new byte[size];
@@ -184,7 +182,7 @@ namespace ArabicSupport.Fonts
                 }
 
                 if (sp >= src.Length)
-                    break;                         // the last sequence only has literals
+                    break;                         // the final sequence contains only literals
 
                 int offset = src[sp] | (src[sp + 1] << 8);
                 sp += 2;
@@ -206,7 +204,7 @@ namespace ArabicSupport.Fonts
                 if (offset == 0 || from < 0)
                     throw new InvalidDataException("bad LZ4 offset");
 
-                // The copy may overlap itself, so it goes byte by byte.
+                // The source range may overlap the destination, so copy byte by byte.
                 for (int k = 0; k < length; k++)
                     dst[dp++] = dst[from++];
             }
@@ -217,8 +215,7 @@ namespace ArabicSupport.Fonts
             return dst;
         }
 
-        // ------------------------------------------------------------------
-        // The font inside the decompressed data
+        // ---- Locating the font in the decompressed data ----
 
         private static byte[] FindSfnt(byte[] d)
         {
@@ -247,8 +244,8 @@ namespace ArabicSupport.Fonts
         }
 
         /// <summary>
-        /// Size of the font that starts at d[i], from its table directory; -1
-        /// when it does not look like a real font (a "cmap" table is required).
+        /// Returns the size of the font starting at d[i], computed from its table directory,
+        /// or -1 when the data is not a plausible font (a "cmap" table is required).
         /// </summary>
         private static int SfntLength(byte[] d, int i)
         {
@@ -284,8 +281,7 @@ namespace ArabicSupport.Fonts
             return (int)Math.Min(padded, (long)remaining);
         }
 
-        // ------------------------------------------------------------------
-        // Big-endian readers (the UnityFS header and block table are big-endian)
+        // ---- Big-endian readers (the UnityFS header and block table are big-endian) ----
 
         private static string ReadCString(byte[] b, ref int p)
         {

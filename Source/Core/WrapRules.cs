@@ -4,13 +4,12 @@ using UnityEngine;
 namespace ArabicSupport.Core
 {
     /// <summary>
-    /// The wrapping choices from the settings window, read at the moment the
-    /// wrapper needs them. Everything falls back to the defaults while the
-    /// settings are not loaded yet (a label can be drawn before the mod object
-    /// exists), so a missing settings object never changes how text is wrapped.
+    /// The wrapping options from the settings window, read when the wrapper needs
+    /// them. Every option falls back to its default while the settings are not
+    /// loaded yet (a label can be drawn before the mod object exists).
     ///
-    /// Changing any of these invalidates the processed-text cache; the settings
-    /// window does that through TextCaches.ClearAll().
+    /// Changing an option invalidates the processed-text cache; the settings window
+    /// clears it through TextCaches.
     /// </summary>
     internal static class WrapRules
     {
@@ -22,15 +21,15 @@ namespace ArabicSupport.Core
             get { var s = Current; return s == null || s.keepLatinRuns; }
         }
 
-        /// <summary>A word wider than the whole line is cut, in reading order, instead of being left to the game.</summary>
+        /// <summary>A word wider than the whole line is cut in reading order instead of being left to the game.</summary>
         public static bool SplitWideWords
         {
             get { var s = Current; return s == null || s.splitWideWords; }
         }
 
         /// <summary>
-        /// The width the wrapper really uses for a label that is <paramref name="width"/> pixels wide.
-        /// 0 means "do not wrap" (the same value the patches already pass for one-line labels).
+        /// The width the wrapper uses for a label that is <paramref name="width"/> pixels wide.
+        /// 0 means "do not wrap" (the value the patches pass for one-line labels).
         /// </summary>
         public static float EffectiveWidth(float width)
         {
@@ -50,20 +49,20 @@ namespace ArabicSupport.Core
             return width;
         }
 
-        // Layout arithmetic in the game (a width worked out from a measured text, then cut
-        // back down to the label's own box) can leave a box a hair narrower than the text it was
-        // made for. This much is forgiven when asking whether a whole text fits on one line.
+        // Game layout arithmetic (a width computed from measured text, then clamped to the
+        // label's box) can leave a box slightly narrower than its text. This much is
+        // tolerated when deciding whether a whole text fits on one line.
         private const float FitSlack = 1f;
 
         /// <summary>
-        /// The width up to which a whole text counts as fitting on ONE line, given the width the
-        /// wrapper uses for breaking lines (<see cref="EffectiveWidth"/>).
+        /// The width up to which a whole text counts as fitting on one line, given the width
+        /// the wrapper uses for breaking lines (<see cref="EffectiveWidth"/>).
         ///
-        /// The safety margin is meant for the end of a line that has to be broken. It must not
-        /// decide whether a line has to be broken at all: the game often sizes a box exactly to its
-        /// text (reward and trait boxes, tabs), and with the margin taken off, such a box looked too
-        /// narrow, the one-line text was split in two, and the box showed only the first line.
-        /// So the margin is given back here, plus <see cref="FitSlack"/>.
+        /// The safety margin applies to the end of a line that has to be broken; it must not
+        /// decide whether a break is needed at all. The game often sizes a box exactly to its
+        /// text (reward boxes, trait boxes, tabs), and with the margin subtracted such a box
+        /// would look too narrow and the text would be split. The margin is therefore added
+        /// back here, together with <see cref="FitSlack"/>.
         /// </summary>
         public static float FitWidth(float effectiveWidth)
         {

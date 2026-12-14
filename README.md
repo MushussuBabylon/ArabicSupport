@@ -32,7 +32,7 @@
 - **خطوط عربية جاهزة:** عشرة خطوط عريضة، والخط الافتراضي هو **Cairo Bold**. يمكنك تغييره من إعدادات المود أو إضافة خطوط أخرى.
 - **لا تنقطع النقاط والذيول:** لكل خط ارتفاع سطر مضبوط، حتى لا تُقص نقطتا الياء ولا ذيول الراء والواو والقاف.
 - **إعدادات بسيطة:** نافذة إعدادات بتبويبات ومعاينة مباشرة، وكل تغيير يظهر أثره فورا.
-- **خفيف:** يعتمد على Harmony ولا يستهلك إلا القليل من الموارد.
+- **أداء جيد:** يعتمد على Harmony، ويحفظ النصوص التي سبقت معالجتها مؤقتا لتبقى كلفة المعالجة منخفضة.
 
 ---
 
@@ -51,7 +51,7 @@
 3. فعّل مود `ArabicSupport` من قائمة المودات داخل اللعبة (يتطلب مود `Harmony`). ويمكنك أيضا تفعيل `Arabic Auto Translation` لترجمة المودات الأخرى.
 4. اختر اللغة العربية من قائمة اختيار اللغة داخل اللعبة.
 
-### المسارات الافتراضية
+### مسارات التثبيت الافتراضية
 
 **Steam:**
 `C:\Program Files (x86)\Steam\steamapps\common\RimWorld`
@@ -65,14 +65,13 @@
 
 من *Options ← Mod settings ← Arabic Support*. تعمل الإعدادات الافتراضية جيدا لمعظم اللاعبين، ولا تحتاج إلى تغيير شيء إلا إذا أردت.
 
+يظهر أعلى النافذة، فوق التبويبات، زر **استخدام خط اللعبة (إعادة تعيين)** وخيار **محاذاة النص العربي إلى اليمين**. أما باقي الإعدادات فموزعة على ثلاثة تبويبات:
+
 | التبويب | ما يمكنك تغييره |
 |---|---|
-| الخط المخصص | اختيار الخط، ووضع الحركات على حروفها |
-| الحجم | حجم الخط وموضعه العمودي |
-| التخطيط | التفاف الأسطر، وإبقاء الكلمات الإنجليزية معا، وقص الكلمات الطويلة، ومساحة النقاط والذيول |
-| الكتابة | تشغيل الكتابة بالعربية، مع مربع لتجربتها |
-| المعاينة | شكل الخط والتفاف النص قبل أن تغلق النافذة |
-| أدوات | مسح ذاكرة النصوص المؤقتة إذا بقي نص ما يبدو خاطئا |
+| الخط والحجم | اختيار الخط، ووضع الحركات على حروفها، وحجم الخط وموضعه العمودي |
+| الأسطر وعلامات الترقيم | التفاف الأسطر، وإبقاء الكلمات الإنجليزية معا، وقص الكلمات الطويلة، ومساحة النقاط والذيول، والشرطات والنقطتان والأقواس التي تضيفها اللعبة |
+| الكتابة والمعاينة والأدوات | تشغيل الكتابة بالعربية (مع مربع لتجربتها)، ومعاينة الخط والتفاف النص قبل إغلاق النافذة، ومسح ذاكرة النصوص المؤقتة إذا بقي نص ما يبدو خاطئا |
 
 ---
 
@@ -95,16 +94,36 @@
 
 ---
 
+## الشيفرة المصدرية
+
+- `Source/TextInput`: خوارزمية يونيكود للاتجاهين (UAX #9)، وتشكيل الحروف، وتهيئة النص للعرض، ومحرك الكتابة بالعربية.
+- `Source/Core`: تغليف الوسوم، وقياس العرض بالبكسل، والتفاف الأسطر.
+- `Source/Patches`: تصحيحات Harmony التي تربط ما سبق بواجهة اللعبة.
+- `Source/Fonts` و`Source/RW17`: تحميل الخطوط ووضع الحركات (يستخدم RimWorld 1.7 محرك خطوط مختلفا، ولذلك له ملفاته الخاصة).
+- `Source/Caching` و`Source/Settings` و`Source/Utils`: الذاكرة المؤقتة، ونافذة الإعدادات، والدوال المساعدة.
+- `Tools`: أدوات بناء الخطوط والتحقق منها بلغة Python. `Tests`: اختبارات محرك النصوص.
+
+الأوامر (من المجلد الرئيسي):
+
+```
+dotnet build Source/ArabicSupport.csproj -c Release      # RimWorld 1.5 / 1.6  ->  1.6/Assemblies
+dotnet build Source/ArabicSupport.csproj -c Release17    # RimWorld 1.7        ->  1.7/Assemblies
+dotnet run --project Tests                               # اختبارات محرك النصوص
+python Tools/verify_fonts.py                             # فحص الخطوط والإعدادات والمراجع
+```
+
+---
+
 ## الشكر والترخيص
 
 - **المؤلف:** Mushussu Babylon
-- **شكر خاص:** لمكتبة Harmony ولمجتمع مودرات RimWorld.
+- **شكر وتقدير:** لمكتبة Harmony ولمجتمع مطوري مودات RimWorld.
 - **الخطوط:** من Google Fonts، بموجب رخصة SIL Open Font License (انظر مجلد [Licenses](Licenses)).
 - **المود:** بموجب [رخصة MIT](LICENSE)، يمكنك استخدامه وتعديله وتوزيعه بحرية مع ذكر المصدر.
 
 ---
 
-**أُهدي هذا العمل إلى جميع لاعبي RimWorld الناطقين بالعربية. استمتعوا باللعبة!**
+**صُمّم هذا المود للاعبي RimWorld الناطقين بالعربية.**
 
 <p align="center"><a href="#languages">⬆ العودة إلى اختيار اللغة</a></p>
 
@@ -130,7 +149,7 @@
 - **Ready-made Arabic fonts:** ten bold fonts, with **Cairo Bold** as the default. Change it in the mod settings, or add more fonts.
 - **No cut-off dots or tails:** every font has its own line height, so the dots of the yeh and the tails of reh, waw and qaf are not clipped.
 - **Simple settings:** a tabbed settings window with a live preview. Every change shows at once.
-- **Lightweight:** built on Harmony, with very little impact on performance.
+- **Efficient:** built on Harmony, and processed text is cached so the cost of Arabic handling stays low.
 
 ---
 
@@ -149,7 +168,7 @@
 3. Enable `ArabicSupport` from the in-game Mods menu (requires `Harmony`). You can also enable `Arabic Auto Translation` to translate other mods.
 4. Select Arabic from the in-game language selection menu.
 
-### Default Installation Paths
+### Default installation paths
 
 **Steam:**
 `C:\Program Files (x86)\Steam\steamapps\common\RimWorld`
@@ -162,6 +181,8 @@
 ## Settings
 
 Open *Options → Mod settings → Arabic Support*. The defaults work well for most players, so you only need to change something if you want to.
+
+Above the tabs there is a **Use the game font (reset)** button and a **Right-align Arabic text** option. Everything else is on three tabs:
 
 | Tab | What you can change |
 |---|---|
@@ -183,22 +204,42 @@ To add another font from the [font library](FontLibrary/README.md) (73 extra sty
 
 ---
 
-## Compatibility and Bug Reports
+## Compatibility and bug reports
 
 - If you run into problems, try loading this mod **after** other UI or translation mods.
 - If the problem continues, open an Issue and include: your game version, a screenshot, and your mod list.
 
 ---
 
-## Credits and License
+## Source code
+
+- `Source/TextInput`: the Unicode bidirectional algorithm (UAX #9), Arabic shaping, display normalization and the Arabic typing engine.
+- `Source/Core`: rich-text tag protection, pixel-width measuring and line wrapping.
+- `Source/Patches`: the Harmony patches that connect the above to the game's UI.
+- `Source/Fonts` and `Source/RW17`: font loading and harakat placement (RimWorld 1.7 uses a different font engine, so it has its own files).
+- `Source/Caching`, `Source/Settings` and `Source/Utils`: caches, the settings window and shared helpers.
+- `Tools`: Python scripts that build and check the fonts. `Tests`: tests for the text engine.
+
+Commands (from the repository root):
+
+```
+dotnet build Source/ArabicSupport.csproj -c Release      # RimWorld 1.5 / 1.6  ->  1.6/Assemblies
+dotnet build Source/ArabicSupport.csproj -c Release17    # RimWorld 1.7        ->  1.7/Assemblies
+dotnet run --project Tests                               # text engine tests
+python Tools/verify_fonts.py                             # checks fonts, configuration and references
+```
+
+---
+
+## Credits and license
 
 - **Author:** Mushussu Babylon
-- **Special thanks:** to the Harmony library and the RimWorld modding community.
+- **Acknowledgements:** the Harmony library and the RimWorld modding community.
 - **Fonts:** from Google Fonts, under the SIL Open Font License (see the [Licenses](Licenses) folder).
 - **Mod:** released under the [MIT License](LICENSE). You are free to use, modify and share it, with credit to the source.
 
 ---
 
-**Made for all Arabic-speaking RimWorld players. Enjoy the game!**
+**Made for Arabic-speaking RimWorld players.**
 
 <p align="center"><a href="#languages">⬆ Back to language selection</a></p>

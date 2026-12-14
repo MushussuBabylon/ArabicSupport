@@ -6,25 +6,22 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Gives an Arabic label enough height for the dots and tails that hang below
-    /// the baseline, and a label that wrapped into one line too many the line it
-    /// needs.
+    /// Grows an Arabic label's rectangle so the dots and tails below the baseline are
+    /// not clipped, and so a label that wrapped one line too far keeps that line.
     ///
-    /// The game cuts a label's text off at the bottom edge of the rectangle the
-    /// label was given, and many of those rectangles were sized for the game's
-    /// own font: a title can be a few pixels shorter than one line of an Arabic
-    /// font. The two dots under a final ي are the first thing to go (then the
-    /// tails of ر و ق ...).
+    /// The game clips a label's text at the bottom edge of its rectangle, and many
+    /// rectangles were sized for the game's own font, so a title can be a few pixels
+    /// shorter than one line of an Arabic font. The two dots under a final ي are the
+    /// first to be cut off, followed by the tails of ر و ق and similar letters.
     ///
-    /// The text does not move. It is anchored to the top, middle or bottom of the
-    /// rectangle, and the rectangle only grows away from that anchor, so only the
-    /// cut-off line moves out. The caller keeps its own rectangle: the change is
-    /// made on the copy that is handed to the label.
+    /// The text does not move: it is anchored to the top, middle or bottom of the
+    /// rectangle and the rectangle grows only away from that anchor. The caller's
+    /// own rectangle is untouched; the change is made on the copy passed to the label.
     /// </summary>
     internal static class LabelRoom
     {
-        // The rectangle is grown to one line of the active font plus this
-        // fraction of it: room for the rounding of the font's line box.
+        // The rectangle is grown to fit the lines of the active font plus this fraction
+        // of one line, which absorbs the rounding of the font's line box.
         private const float Margin = 0.12f;
 
         private static bool broken;
@@ -34,7 +31,7 @@ namespace ArabicSupport.Patches
             if (broken)
                 return;
 
-            // The "room for dots and tails" switch of the settings window.
+            // The "Leave room for dots and tails" option of the settings window.
             var settings = ArabicSupportMod.Settings;
             if (settings != null && !settings.growLabelHeight)
                 return;
@@ -45,8 +42,8 @@ namespace ArabicSupport.Patches
             }
             catch (Exception ex)
             {
-                // Switched off after the first failure: a label is drawn many
-                // times per frame, and the game itself keeps working without this.
+                // Disabled after the first failure: labels are drawn many times per
+                // frame, and the game works without this adjustment.
                 broken = true;
                 Log.Warning("[Arabic Support] Label height adjustment turned off: " + ex.Message);
             }
@@ -66,9 +63,9 @@ namespace ArabicSupport.Patches
             if (extra <= 0f)
                 return;
 
-            // Several lines: a label that is only one line short (a long caption that wrapped in a
-            // box made for one line) is given the missing line, otherwise the game cuts it off.
-            // A label that is more than a line short was sized to be cut off on purpose.
+            // Several lines: a label that is only one line short (a long caption wrapped in a box
+            // made for one line) gets the missing line instead of being clipped. A label that is
+            // more than one line short was sized to be clipped on purpose and is left alone.
             if (lines > 1 && extra > line * 1.05f)
                 return;
 

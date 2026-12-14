@@ -10,33 +10,30 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Puts right-to-left text against the right edge of its own rectangle.
+    /// Aligns right-to-left labels to the right edge of their rectangle.
     ///
-    /// This is a layout pass, not a text setting: the characters are already
-    /// correct by the time a label is drawn, but a label the game anchors to
-    /// the left still starts at the left edge, which reads wrong for Arabic.
-    /// The anchor is flipped only for the duration of the draw and restored in
-    /// a finalizer, so nothing outside the label changes and a label that
-    /// throws cannot leave the game with a flipped anchor.
+    /// This is a layout pass: the characters are already correct when a label is drawn,
+    /// but a label the game anchors to the left still starts at the left edge, which
+    /// reads wrongly for Arabic. The anchor is flipped only for the duration of the
+    /// draw and restored in a finalizer, so nothing outside the label changes, even if
+    /// the label throws.
     ///
-    /// Which labels move is decided by how many lines they take (see
-    /// LabelLayout.ShouldRightAlign). A paragraph fills the rectangle it was given,
-    /// so putting it against the right edge is safe. A label of one line is often
-    /// drawn in a rectangle far wider than its text, next to an icon, a box or a
-    /// neighbouring label, and the game relies on left-aligned text only using the
-    /// first part of it: moved to the far end it lands under the neighbour, outside
-    /// its tile, or off screen. Single lines therefore stay where the game put them.
-    /// Radio buttons, check boxes and tab buttons are the exception: their geometry
-    /// is handled here (LabelLayout, Patch_WidgetLabelFrames), so their labels are
-    /// aligned too. The pass is on by default; the check box for it is at the top of the
-    /// settings window (Options > Mod settings > Arabic Support), above the tabs.
+    /// The number of lines decides which labels move (see LabelLayout.ShouldRightAlign).
+    /// A paragraph fills its rectangle, so right alignment is safe. A single line is
+    /// often drawn in a rectangle much wider than its text, next to an icon, a box or a
+    /// neighbouring label, and the game relies on left-aligned text using only the first
+    /// part of it; moved to the far end it would land under the neighbour, outside its
+    /// tile or off screen. Single lines therefore stay where the game put them. Radio
+    /// buttons, check boxes and tab buttons are the exception: their geometry is handled
+    /// in LabelLayout and Patch_WidgetLabelFrames, so their labels are aligned as well.
+    /// The pass is on by default and is controlled by the "Right-align Arabic text" check
+    /// box above the tabs of the settings window (Options > Mod settings > Arabic Support).
     ///
-    /// Moving the anchor alone is not enough where the game's rectangle was laid
-    /// out for text that starts on the left: a checkbox or radio button covers the
-    /// right end of its label, and a button that indents its label leaves the
-    /// rectangle sticking out of the button. LabelLayout gives the label the room
-    /// the widget really has. The rectangle is changed on the copy the label
-    /// receives; the caller keeps its own.
+    /// Moving the anchor alone is not enough where the rectangle was laid out for text
+    /// that starts on the left: a check box or radio button covers the right end of its
+    /// label, and a button that indents its label leaves the rectangle sticking out of
+    /// the button. LabelLayout gives the label the room the widget really has. The
+    /// rectangle is changed on the copy the label receives; the caller keeps its own.
     /// </summary>
     [HarmonyPatch(typeof(Widgets), nameof(Widgets.Label), new[] { typeof(Rect), typeof(string) })]
     public static class Patch_LabelAlignment
@@ -52,7 +49,7 @@ namespace ArabicSupport.Patches
             if (settings == null || !settings.rightAlignArabic)
                 return;
 
-            // The cheap rejections first: this runs for every label in the game.
+            // Cheap rejections first: this runs for every label in the game.
             TextAnchor flipped = Flip(__state);
             if (flipped == __state)
                 return;
@@ -69,7 +66,7 @@ namespace ArabicSupport.Patches
                 if (!DisplayText.IsRightToLeft(label))
                     return;
 
-                // How many lines the label will take is only needed outside the handled widgets.
+                // The line count is only needed outside the widgets that LabelLayout handles.
                 int lines = LabelLayout.IsHandledWidget ? 1 : LineCount(label, rect.width);
 
                 if (!LabelLayout.ShouldRightAlign(lines, rect.width, settings.rightAlignArabic))
@@ -77,13 +74,13 @@ namespace ArabicSupport.Patches
 
                 Text.Anchor = flipped;
 
-                // A right-aligned label has to stay inside the room its widget leaves
-                // for it: clear of a checkbox or radio button, inside a button that
-                // moved the label in by a margin (see LabelLayout) ...
+                // A right-aligned label must stay inside the room its widget leaves for it:
+                // clear of a check box or radio button, and inside a button that indents
+                // its label (see LabelLayout) ...
                 rect = LabelLayout.Fit(rect);
 
-                // ... and inside the scroll view or group it is drawn in, which cuts
-                // off whatever sticks out of it.
+                // ... and inside the scroll view or group it is drawn in, which clips
+                // anything that sticks out.
                 rect = LabelLayout.KeepInsideClip(rect);
             }
             catch (Exception ex)
@@ -93,8 +90,7 @@ namespace ArabicSupport.Patches
         }
 
         // The number of lines the label is drawn in: wrapped at the width Widgets.Label will use
-        // (the cached result, so the work is not done twice), or as it stands when the game wants
-        // one line (Text.WordWrap off).
+        // (a cached result, so the work is not repeated) or, with Text.WordWrap off, as one line.
         private static int LineCount(string label, float width)
         {
             string processed = FullPipeline.ProcessKnownArabic(label, Text.WordWrap ? width : 0f, Text.Font);

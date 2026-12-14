@@ -5,60 +5,53 @@ using UnityEngine;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// What the widget around a label knows about the space the label really has.
+    /// Describes the space a label really has, for right-aligned text (see
+    /// Patch_LabelAlignment). The game lays out each label rectangle for left-to-right
+    /// text, and six cases break once the text is placed against the right edge:
     ///
-    /// A label is handed a rectangle, and the game lays that rectangle out for
-    /// left-to-right text. Two habits break as soon as the text is put against the
-    /// RIGHT edge of it (Patch_LabelAlignment):
+    ///  * Reserved room. A radio button draws its 24 px box over the right end of its
+    ///    label's rectangle, so right-aligned text would run underneath the box. A check
+    ///    box already leaves room for its box, so its label is only kept clear of the box
+    ///    (a limit, not a deduction; subtracting twice squeezes longer labels into a
+    ///    rectangle that is too narrow, so they wrap and get cut off).
     ///
-    ///  * Reserved room. A radio button is drawn over the right end of the very
-    ///    rectangle its label gets (the label is on the left, the box 24 pixels wide
-    ///    at the right edge). Right-aligned text then runs underneath the box and its
-    ///    first letters are hidden. A check box already leaves room for its box in the
-    ///    label's rectangle, so the label is only kept clear of the box (a limit, not
-    ///    a deduction: taking the room off twice squeezed check box labels into a
-    ///    rectangle too narrow for them, and the longer ones wrapped and were cut off).
+    ///  * Margin on the wrong side. A tab or architect button indents its label by a left
+    ///    margin but keeps the full width, so the label's rectangle extends past the
+    ///    button by that margin. Left-aligned text never reaches the overflow;
+    ///    right-aligned text ends in it and is clipped by the neighbouring button or the
+    ///    window edge.
     ///
-    ///  * A margin on the wrong side. A tab or architect button moves its label to
-    ///    the right by a left margin but keeps the full width, so the label's
-    ///    rectangle sticks out of the button by the margin. Left-aligned text never
-    ///    reaches the overflow; right-aligned text ends in it and is cut off by the
-    ///    neighbouring button or the window edge.
+    ///  * A rectangle that is not a real limit. A one-line label is often given a
+    ///    rectangle much wider than its text (it may cover a caption and the box beside
+    ///    it, or a whole tile), and the game relies on left-aligned text filling only the
+    ///    first part. Right-aligned text would land at the far end, under a neighbouring
+    ///    widget or outside the tile. A paragraph fills its rectangle, so aligning it is
+    ///    safe. <see cref="ShouldRightAlign"/> makes this decision. A rectangle of
+    ///    <see cref="UnboundedWidth"/> or more is the game's way of saying "no limit".
     ///
-    ///  * A rectangle that is not a real limit. A label of one line is often given a
-    ///    rectangle much wider than its text (it covers a caption and the box beside
-    ///    it, or a whole tile), and the game relies on left-aligned text only filling
-    ///    the first part of it. Right-aligned text moves to the far end of that
-    ///    rectangle, under the neighbouring widget or out of the tile. A paragraph is
-    ///    different: it fills its rectangle, so aligning it is safe. <see cref="ShouldRightAlign"/>
-    ///    makes that decision; a rectangle of <see cref="UnboundedWidth"/> or more is the
-    ///    game's way of saying "no limit" and its text would end up far off screen.
+    ///  * A label taller than its box. Text that needs more lines than its rectangle has
+    ///    is centred on the rectangle and overflows at the top and bottom, and at the top
+    ///    of a window the upper line is clipped. LabelRoom lets a wrapped label grow by
+    ///    the missing line, and <see cref="KeepInsideClipVertically"/> moves the result
+    ///    back into the visible area.
     ///
-    ///  * A label that is higher than its box. Text that needs more lines than its
-    ///    rectangle has (a long Arabic label wrapped into two lines in a box one line
-    ///    high) is centred on the rectangle and runs over its top and bottom. At the top
-    ///    of a window or a tab the upper line is then cut off by the edge.
-    ///    LabelRoom lets a wrapped label grow by the missing line, and
-    ///    <see cref="KeepInsideClipVertically"/> pushes the result back inside the visible area.
+    ///  * Labels at the two ends of a control. A slider or range draws one label at each
+    ///    end, both anchored to the top. Flipping both would draw them on top of each
+    ///    other, and they describe the ends of a control that is not mirrored, so they
+    ///    keep their anchors.
     ///
-    ///  * Labels that belong to the two ends. A slider or a range draws a label at its
-    ///    left end and another at its right end, both anchored to the top. Flip both and
-    ///    they land on the same side and are drawn on top of each other. They describe
-    ///    the two ends of a control that is not mirrored, so they must stay where they are.
+    ///  * A rectangle that extends past the visible area. A label inside a scroll view or
+    ///    window group is clipped at the edge of that group, so right-aligned text loses
+    ///    its first letters. <see cref="KeepInsideClip"/> pulls the right edge back to
+    ///    the edge of the visible area.
     ///
-    ///  * A rectangle that sticks out of the visible area. A label inside a scroll view or
-    ///    a window group is cut off at the edge of that group; right-aligned text whose
-    ///    rectangle reaches past it loses its first letters. <see cref="KeepInsideClip"/>
-    ///    pulls the right edge back to the edge of what is visible.
+    /// Flow: Patch_WidgetLabelFrames announces the widget before it draws its label;
+    /// Patch_LabelAlignment calls <see cref="Fit"/> for the rectangle to use once it has
+    /// decided to right-align; the widget patch clears the announcement when the widget
+    /// is done. One announcement serves one label, and only labels that were actually
+    /// right-aligned ask for it, so text in other directions is never moved.
     ///
-    /// The widget patches (Patch_WidgetLabelFrames) announce the widget before it
-    /// draws its label, Patch_LabelAlignment asks <see cref="Fit"/> for the
-    /// rectangle to use once it has decided to right-align, and the widget patch
-    /// clears the announcement when the widget is done. One announcement serves one
-    /// label, and only a label that was really right-aligned asks for it, so text
-    /// in any other direction is never moved.
-    ///
-    /// MAIN THREAD ONLY, like the drawing code that calls it.
+    /// Main thread only, like the drawing code that calls it.
     /// </summary>
     internal static class LabelLayout
     {
@@ -80,14 +73,14 @@ namespace ArabicSupport.Patches
         private const float MinWidth = 8f;
 
         /// <summary>
-        /// A rectangle this wide or wider is the game's "no limit": right-aligned text would land
+        /// A rectangle this wide or wider is the game's "no limit". Right-aligned text would land
         /// thousands of pixels away and vanish, so such a label is never right-aligned.
         /// </summary>
         public const float UnboundedWidth = 5000f;
 
         /// <summary>
         /// True while a widget whose label room is handled here (radio buttons, check boxes,
-        /// subtle buttons) is drawing: its labels are right-aligned even when they are one line.
+        /// subtle buttons) is drawing. Its labels are right-aligned even when they are one line.
         /// </summary>
         public static bool IsHandledWidget
         {
@@ -95,8 +88,8 @@ namespace ArabicSupport.Patches
         }
 
         /// <summary>
-        /// The number of lines in text that has been wrapped (a newline ends a line; one at the
-        /// very end starts none).
+        /// The number of lines in wrapped text. A newline ends a line; a newline at the very end
+        /// does not start a new one.
         /// </summary>
         public static int CountLines(string text)
         {
@@ -119,7 +112,7 @@ namespace ArabicSupport.Patches
         /// Whether a right-to-left label is put against the right edge of its rectangle.
         ///
         /// A paragraph (more than one line) is right-aligned when <paramref name="paragraphs"/>
-        /// is on. A label of one line stays where the game put it, except inside a widget whose
+        /// is on. A one-line label stays where the game put it, except inside a widget whose
         /// geometry is handled here (radio buttons, check boxes, subtle buttons), where it is
         /// right-aligned as well. A rectangle with no real limit is never used.
         /// </summary>
@@ -139,8 +132,8 @@ namespace ArabicSupport.Patches
         private static Rect widget;
 
         /// <summary>
-        /// The widget occupies <paramref name="widgetRect"/> and draws a box at its right end: a label
-        /// is kept <paramref name="pixels"/> clear of the widget's right edge (the box plus some air).
+        /// The widget occupies <paramref name="widgetRect"/> and draws a box at its right end. A label
+        /// is kept <paramref name="pixels"/> clear of the widget's right edge (the box plus a gap).
         /// </summary>
         public static void BeginReserve(Rect widgetRect, float pixels)
         {
@@ -156,27 +149,28 @@ namespace ArabicSupport.Patches
             widget = widgetRect;
         }
 
-        /// <summary>The widget's labels belong to the two ends of a control: they are not flipped.</summary>
+        /// <summary>The widget's labels belong to the two ends of a control and are not flipped.</summary>
         public static void BeginKeepAnchors()
         {
             frame = Frame.KeepAnchors;
         }
 
+        /// <summary>Ends the current widget's announcement.</summary>
         public static void End()
         {
             frame = Frame.None;
         }
 
-        /// <summary>True while a widget that wants its labels left where they are is drawing.</summary>
+        /// <summary>True while a widget whose labels must keep their anchors is drawing.</summary>
         public static bool KeepsAnchors
         {
             get { return frame == Frame.KeepAnchors; }
         }
 
         /// <summary>
-        /// The rectangle a right-aligned label should use instead of
-        /// <paramref name="label"/>. Returns the same rectangle when no widget announced
-        /// itself or when fitting would leave no room. Consumes the announcement.
+        /// The rectangle a right-aligned label should use instead of <paramref name="label"/>.
+        /// Returns the same rectangle when no widget announced itself or when fitting would
+        /// leave no room. Consumes the announcement.
         /// </summary>
         public static Rect Fit(Rect label)
         {
@@ -192,25 +186,25 @@ namespace ArabicSupport.Patches
                     return label;
 
                 case Frame.Reserve:
-                    // The label of some other widget (drawn while this one is open) is left alone.
+                    // A label of some other widget (drawn while this one is open) is left alone.
                     if (!label.Overlaps(widget))
                         return label;
 
                     frame = Frame.None;
 
-                    // A limit, not a deduction: where the widget already left room for its box
-                    // the label is only pulled back the few pixels of air.
+                    // A limit, not a deduction: where the widget already left room for its box,
+                    // the label is pulled back only by the gap.
                     xMax = Mathf.Min(label.xMax, widget.xMax - reserved);
                     break;
 
                 case Frame.Mirror:
-                    // The label of some other widget (drawn while this one is open) is left alone.
+                    // A label of some other widget (drawn while this one is open) is left alone.
                     if (!label.Overlaps(widget))
                         return label;
 
                     frame = Frame.None;
 
-                    // The game left a margin on the left; a right-to-left layout leaves the
+                    // The game leaves a margin on the left; a right-to-left layout leaves the
                     // same margin on the right. The text never starts outside the widget.
                     float margin = Mathf.Max(0f, label.xMin - widget.xMin);
                     xMax = Mathf.Min(label.xMax, widget.xMax - margin);
@@ -226,24 +220,21 @@ namespace ArabicSupport.Patches
             return Rect.MinMaxRect(label.xMin, label.yMin, xMax, label.yMax);
         }
 
-        // ------------------------------------------------------------------
-        //  Staying inside the visible area
-        // ------------------------------------------------------------------
+        // ---- Staying inside the visible area ----
 
-        // Room left between the end of the text and the cut.
+        // Gap left between the end of the text and the clipping edge.
         private const float ClipGap = 2f;
 
-        // More than this past the edge is not a label that sticks out a little, it is something else.
+        // A rectangle extending further than this past the edge is not a slightly oversized label; leave it alone.
         private const float MaxOverflow = 400f;
 
         private static Func<Rect> visibleRect;
         private static bool visibleRectLooked;
 
         /// <summary>
-        /// Pulls the right edge of a right-aligned label back to the right edge of the area
-        /// that is currently visible (a scroll view, a window's group). The visible area
-        /// comes from Unity's clipping stack; if this version of Unity does not have it, the
-        /// label is returned as it is.
+        /// Pulls the right edge of a right-aligned label back to the right edge of the currently
+        /// visible area (a scroll view or window group). The visible area comes from Unity's
+        /// clipping stack; if this Unity version does not expose it, the label is returned unchanged.
         /// </summary>
         public static Rect KeepInsideClip(Rect label)
         {
@@ -257,7 +248,7 @@ namespace ArabicSupport.Patches
             }
             catch (Exception)
             {
-                // Outside a GUI event, or an engine that disagrees: stop asking.
+                // Called outside a GUI event, or the engine behaves differently: stop querying.
                 visibleRect = null;
                 return label;
             }
@@ -269,7 +260,7 @@ namespace ArabicSupport.Patches
             if (visible.width <= 0f || visible.height <= 0f)
                 return label;
 
-            // Not the rows that are scrolled out of sight: nothing is drawn there anyway.
+            // Rows scrolled out of sight are skipped: nothing is drawn there anyway.
             if (label.yMax <= visible.yMin || label.yMin >= visible.yMax)
                 return label;
 
@@ -284,13 +275,13 @@ namespace ArabicSupport.Patches
             return Rect.MinMaxRect(label.xMin, label.yMin, xMax, label.yMax);
         }
 
-        // The most a label is moved to bring it back into view: about a line and a half.
+        // The largest shift applied to bring a label back into view: about a line and a half.
         private const float MaxVerticalShift = 36f;
 
         /// <summary>
-        /// Moves a label down (or up) when its rectangle sticks out of the top (or bottom) of the
-        /// visible area by a little, so the text is not cut off by the edge. A label that is mostly
-        /// outside (a row scrolled out of sight) is left alone.
+        /// Moves a label down (or up) when its rectangle extends slightly above (or below) the
+        /// visible area, so the text is not clipped by the edge. A label that is mostly outside
+        /// (a row scrolled out of sight) is left alone.
         /// </summary>
         public static Rect KeepInsideClipVertically(Rect label)
         {
@@ -315,7 +306,7 @@ namespace ArabicSupport.Patches
             if (visible.width <= 0f || visible.height <= 0f || label.height > visible.height)
                 return label;
 
-            // Mostly outside: nothing worth rescuing, and moving it would drag a scrolled row into view.
+            // Mostly outside: not worth moving, and moving it would drag a scrolled-out row into view.
             float centre = label.yMin + label.height * 0.5f;
             if (centre <= visible.yMin || centre >= visible.yMax)
                 return label;

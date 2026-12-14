@@ -13,72 +13,68 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// RimWorld 1.7 build only: Arabic typing in text fields (pawn and animal
-    /// names, search boxes, rename dialogs, notes...). It does the same job as
-    /// Patches/Patch_TextInput.cs does for 1.5 and 1.6 (read that file for the
-    /// full story: why nothing appears without it, and how a typed letter is
-    /// added to the logical text and handed back as the same visual, shaped
-    /// text the translation uses).
+    /// RimWorld 1.7 build only: Arabic typing in text fields (pawn and animal names, search
+    /// boxes, rename dialogs, notes, ...). It does the same job as Patches/Patch_TextInput.cs
+    /// does for 1.5 and 1.6; see that file for the rationale (why keystrokes are dropped
+    /// without it, and how a typed letter is added to the logical text and handed back as the
+    /// same visual, shaped text that the translation uses).
     ///
-    /// This copy exists because the Waylith engine's text field is not
-    /// documented, so every access to the game's text editor object
-    /// (UnityEngine.TextEditor) is optional. For each text field that is
-    /// drawn while a key goes down, one of two things happens:
+    /// This version treats every access to the game's text editor object
+    /// (UnityEngine.TextEditor) as optional, so it adapts to how the 1.7 engine exposes its
+    /// text field. For each text field drawn while a key goes down, one of two modes applies:
     ///
-    ///  1. The editor object of THIS field is found (the engine keeps one like
-    ///     Unity does): exactly what 1.6 does. The letter is added at the logical
-    ///     end, the caret is moved to where the next letter belongs, selections
-    ///     and the caret position are respected.
+    ///  1. Editor object found. The engine keeps an editor object for the focused field, as
+    ///     Unity does, and the behavior matches 1.6: the letter is appended at the logical
+    ///     end, the caret moves to where the next letter belongs, and selections and the
+    ///     caret position are respected.
     ///
-    ///  2. No editor object for this field: the mod cannot tell whether this field
-    ///     has the keyboard focus (several fields can be drawn during one key
-    ///     press), so it never consumes the key and never touches a field the game
-    ///     did not edit. It only swaps the typed letter for its isolated form (a
-    ///     glyph the font has) so the game accepts it. After the game has drawn the
-    ///     field, the postfix looks at what the game really did: if exactly that
-    ///     one character was inserted (or, for Backspace, exactly one removed), the
-    ///     field's text is rebuilt as if the letter had been typed at the END of the
-    ///     text (the usual way of typing). Anything else (paste, a selection that
-    ///     was replaced, a letter typed in the middle of a line) goes through the
-    ///     same re-shaping the 1.6 version uses for such edits. In this mode the
-    ///     caret is not moved (it stays where the game left it).
+    ///  2. No editor object for this field. The mod cannot tell whether the field has
+    ///     keyboard focus (several fields can be drawn during one key press), so it never
+    ///     consumes the key and never touches a field the game did not edit. It only replaces
+    ///     the typed letter with its isolated form (a glyph the font has) so that the game
+    ///     accepts it. After the game has drawn the field, the postfix checks what the game
+    ///     did: when exactly one character was inserted (or, for Backspace, exactly one
+    ///     removed), the text is rebuilt as if the letter had been typed at the end, the usual
+    ///     way of typing. Any other edit (paste, a replaced selection, a letter typed in the
+    ///     middle of a line) goes through the same reshaping that the 1.6 version applies.
+    ///     In this mode the caret is not moved and stays where the game left it.
     ///
-    /// Every call into the game's input API is wrapped, so a member that does
-    /// not exist in this engine switches only that part off. After three
-    /// failures the whole fix switches itself off and says so in the log; the
-    /// game's own text fields are never left broken. StatusLine() summarises
-    /// what happened (a debugging aid: the settings window does not show it).
+    /// Every call into the game's input API is wrapped, so a member that does not exist in
+    /// this engine disables only that part. After three failures the whole fix disables
+    /// itself and logs it, so the game's own text fields are never left broken. StatusLine()
+    /// summarizes what happened; it is a debugging aid and is not shown in the settings window.
     ///
-    /// Same parameter-name guard as the fonts: if Widgets.TextField / TextArea
-    /// have other parameter names in this game version, the patch is skipped
-    /// with a log warning instead of throwing.
+    /// As in the font code, the patch is skipped with a log warning, instead of throwing,
+    /// when Widgets.TextField or Widgets.TextArea have different parameter names in the
+    /// installed game version.
     /// </summary>
     public static class TextInputCore
     {
         /// <summary>
-        /// Arabic-Indic digits typed on some Arabic layouts (U+0660-U+0669,
-        /// U+06F0-U+06F9) are converted to 0-9. The game's numbers are 0-9,
-        /// and the font may not have the Arabic-Indic digit glyphs.
+        /// Converts the Arabic-Indic digits typed on some layouts (U+0660-U+0669,
+        /// U+06F0-U+06F9) to 0-9, because the game's numbers are 0-9 and the font may
+        /// lack the Arabic-Indic digit glyphs.
         /// </summary>
         private const bool ConvertArabicIndicDigits = true;
 
         private const int MaxFailures = 3;
 
+        /// <summary>Per-call state handed from the prefix to the postfix.</summary>
         public struct InputState
         {
             public bool Outer;          // this call is the outermost patched call
             public string Original;     // text as the caller passed it in (set on key events only)
-            public bool Handled;        // we produced the final text ourselves
+            public bool Handled;        // this patch produced the final text itself
             public bool Changed;        // ... and it differs from Original
-            public bool HasAnchor;      // visual index of the edit is known
+            public bool HasAnchor;      // the visual index of the edit is known
             public int Anchor;
             public bool Inserted;       // a character was inserted by the game
             public int MaxLength;       // limit of the field (0 = none)
 
-            // Only when this call found no editor object (mode 2 in the class comment):
+            // Used only when this call found no editor object (mode 2 in the class comment):
             public char Typed;          // the character as the key event carried it
             public char Pending;        // the letter or digit to add at the logical end (0 = none)
-            public char Substituted;    // what the game was given instead (isolated form), or the same character
+            public char Substituted;    // what the game received instead (the isolated form), or the same character
             public bool PendingBackspace;
         }
 
@@ -94,13 +90,13 @@ namespace ArabicSupport.Patches
         private static string lastError = "";
         private static readonly HashSet<string> warned = new HashSet<string>();
 
-        // Counters behind StatusLine().
+        // Counters reported by StatusLine().
         public static int KeysSeen { get; private set; }
         public static int ArabicKeysSeen { get; private set; }
         public static int KeysHandled { get; private set; }
         public static int EditsReshaped { get; private set; }
 
-        /// <summary>One line for the settings window: did keys reach the mod, did the game take them, and is the engine's text editor object there.</summary>
+        /// <summary>A one-line diagnostic: whether keys reached the mod, whether the game accepted them and whether the engine's text editor object was found.</summary>
         public static string StatusLine()
         {
             if (disabled)
@@ -124,7 +120,7 @@ namespace ArabicSupport.Patches
             return line;
         }
 
-        /// <summary>Used by the patch classes: false (with one log warning) when the target is missing or its parameters have other names.</summary>
+        /// <summary>Used by the patch classes. Returns false, with one log warning, when the target is missing or its parameters have other names.</summary>
         public static bool CanPatch(string label, MethodBase method, string[] parameterNames)
         {
             string problem = null;
@@ -152,8 +148,7 @@ namespace ArabicSupport.Patches
             return false;
         }
 
-        // ------------------------------------------------------------------
-        // Entry points used by the three patch classes
+        // ---- Entry points used by the three patch classes ----
 
         public static void Prefix(Rect rect, ref string text, int maxLength, Regex validator, bool readOnly,
             out InputState state)
@@ -164,9 +159,9 @@ namespace ArabicSupport.Patches
 
             if (!state.Outer || readOnly || disabled) return;
 
-            // Everything that touches the game's input API is in PrefixGate and below, never
-            // in this method: if this engine lacks a member, the exception is thrown (and
-            // caught) here, and not into the game's own text field.
+            // Everything that touches the game's input API is in PrefixGate and below, never in
+            // this method: if the engine lacks a member, the exception is thrown (and caught)
+            // here rather than propagating into the game's own text field.
             try
             {
                 PrefixGate(rect, ref text, maxLength, validator, ref state);
@@ -181,8 +176,8 @@ namespace ArabicSupport.Patches
         private static void PrefixGate(Rect rect, ref string text, int maxLength, Regex validator,
             ref InputState state)
         {
-            // Cheapest rejection first: this runs for every text field on
-            // every GUI event (layout, repaint, mouse...), not just typing.
+            // Cheapest rejection first: this runs for every text field on every GUI event
+            // (layout, repaint, mouse, ...), not only for typing.
             Event e = Event.current;
             if (e == null || e.type != EventType.KeyDown) return;
 
@@ -216,7 +211,7 @@ namespace ArabicSupport.Patches
         {
             failures++;
             lastError = where + ": " + ex.GetType().Name + ": " + ex.Message;
-            Log.ErrorOnce("[Arabic Support] Text input (" + where + ") failed: " + ex, 102783470 + (where == "prefix" ? 0 : 2));
+            Log.ErrorOnce("[Arabic Support] Text input (" + where + ") failed: " + ex, 102783470 + (where == "prefix" ? 0 : 4));
 
             if (failures >= MaxFailures && !disabled)
             {
@@ -226,14 +221,14 @@ namespace ArabicSupport.Patches
             }
         }
 
-        // ------------------------------------------------------------------
+        // ---- Implementation ----
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void PostfixImpl(Rect rect, ref string result, InputState state)
         {
             if (state.Handled)
             {
-                // Our own edit: the event was consumed, so the game did not
+                // This patch made the edit and consumed the event, so the game did not
                 // raise GUI.changed for it.
                 if (state.Changed) MarkChanged();
                 return;
@@ -241,7 +236,7 @@ namespace ArabicSupport.Patches
 
             string original = state.Original;
 
-            // Only a field the game really edited gets here with a different text.
+            // Only a field that the game actually edited arrives here with a different text.
             if (result == null || result == original) return;
             if (!ArabicDetector.ContainsArabic(result) && !ArabicDetector.ContainsArabic(original)) return;
 
@@ -250,7 +245,7 @@ namespace ArabicSupport.Patches
             bool editorSelection = false;
             bool hasEditor = ed != null && ReadEditor(ed, out editorCaret, out editorSelection);
 
-            // Mode 2: complete the one-character edit the game made (see the class comment).
+            // Mode 2: complete the one-character edit that the game made (see the class comment).
             if (state.Pending != '\0' || state.PendingBackspace)
             {
                 string completed;
@@ -295,7 +290,7 @@ namespace ArabicSupport.Patches
         {
             string current = text ?? string.Empty;
 
-            // Lets the postfix re-shape edits the game makes itself (paste, cut...).
+            // Lets the postfix reshape edits that the game makes itself (paste, cut, ...).
             state.Original = current;
 
             bool command, control, alt;
@@ -332,8 +327,7 @@ namespace ArabicSupport.Patches
             HandleDelete(e, ed, caret, selection, ref text, current, ref state);
         }
 
-        // ------------------------------------------------------------------
-        // Mode 2: no editor object for this field
+        // ---- Mode 2: no editor object for this field ----
 
         private static void HandleWithoutEditor(Event e, string text, char ch, bool typedChar, ref InputState state)
         {
@@ -341,7 +335,7 @@ namespace ArabicSupport.Patches
 
             if (!typedChar)
             {
-                // Backspace: remember it; the postfix redoes it in reading order if the game removed one character.
+                // Backspace: remember it; the postfix redoes it in reading order if the game removed exactly one character.
                 if (e.keyCode == KeyCode.Backspace && textHasArabic && text.IndexOf('\n') < 0)
                     state.PendingBackspace = true;
                 return;
@@ -357,7 +351,7 @@ namespace ArabicSupport.Patches
 
             bool arabicLetter = ArabicShaper.IsShapeableBase(ch);
 
-            // Plain English typing into an English field: leave it to the game.
+            // Plain English typing into an English field is left to the game.
             if (!arabicLetter && !textHasArabic)
                 return;
 
@@ -377,9 +371,9 @@ namespace ArabicSupport.Patches
         }
 
         /// <summary>
-        /// Mode 2, after the game has drawn the field: if it inserted exactly the one character we
-        /// gave it (or removed exactly one for Backspace), rebuild the text as if the letter had
-        /// been typed at the logical end. False = not that simple an edit; the caller re-shapes it.
+        /// Mode 2, after the game has drawn the field: if it inserted exactly the one character it
+        /// was given (or removed exactly one for Backspace), rebuilds the text as if the letter had
+        /// been typed at the logical end. Returns false for any other edit, which the caller reshapes.
         /// </summary>
         private static bool TryComplete(string original, string result, InputState state,
             out string completed, out int caret)
@@ -398,7 +392,7 @@ namespace ArabicSupport.Patches
                 string logical;
                 if (!originalHasArabic)
                 {
-                    logical = original;     // typed left to right so far: that IS the logical text
+                    logical = original;     // typed left to right so far, so this is already the logical text
                 }
                 else
                 {
@@ -432,7 +426,7 @@ namespace ArabicSupport.Patches
             return true;
         }
 
-        /// <summary>result is original with ONE character added somewhere, and that character is one we expected.</summary>
+        /// <summary>True when result is original with exactly one added character, and that character is an expected one.</summary>
         private static bool IsSingleInsertion(string original, string result, InputState state)
         {
             if (result.Length != original.Length + 1) return false;
@@ -451,7 +445,7 @@ namespace ArabicSupport.Patches
             return false;
         }
 
-        /// <summary>result is original with ONE character removed.</summary>
+        /// <summary>True when result is original with exactly one character removed.</summary>
         private static bool IsSingleDeletion(string original, string result)
         {
             if (result.Length != original.Length - 1) return false;
@@ -468,8 +462,7 @@ namespace ArabicSupport.Patches
             return false;
         }
 
-        // ------------------------------------------------------------------
-        // Mode 1: the editor object of this field is known (same behaviour as 1.6)
+        // ---- Mode 1: the editor object of this field is known (same behavior as 1.6) ----
 
         private static void HandleTypedChar(Event e, object ed, int caret, bool selection, ref string textArg,
             string text, char ch, int maxLength, Regex validator, ref InputState state)
@@ -482,16 +475,16 @@ namespace ArabicSupport.Patches
 
             bool arabicLetter = ArabicShaper.IsShapeableBase(ch);
 
-            // Plain English typing into an English field: leave it to the game.
+            // Plain English typing into an English field is left to the game.
             if (!arabicLetter && !ArabicDetector.ContainsArabic(text))
                 return;
 
             if (arabicLetter) LogFirstArabicKey(ch);
 
-            // English/digits typed so far were inserted by the game itself, in
-            // normal left-to-right order - that text IS the logical text. The
-            // first Arabic letter typed at its end continues it ("Bob" then
-            // Arabic gives "Bob <arabic>", not the reverse).
+            // English text and digits typed so far were inserted by the game itself in normal
+            // left-to-right order, so that text is already the logical text. The first Arabic
+            // letter typed at its end continues it ("Bob" followed by Arabic gives
+            // "Bob <arabic>", not the reverse).
             bool latinPrefix = arabicLetter &&
                                caret == text.Length &&
                                !ArabicDetector.ContainsArabic(text);
@@ -505,7 +498,7 @@ namespace ArabicSupport.Patches
                 return;
             }
 
-            // Anywhere else: give the game a glyph it will accept; the postfix fixes the shaping.
+            // Anywhere else: give the game a glyph it will accept; the postfix corrects the shaping.
             char isolated;
             if (arabicLetter && ArabicShaper.TryGetIsolated(ch, out isolated))
                 SetCharacter(e, isolated);
@@ -559,7 +552,7 @@ namespace ArabicSupport.Patches
             {
                 if (!ArabicText.IsOrderConsistent(text)) return;
 
-                // Nothing comes after the end of the text.
+                // Delete at the end of the text has nothing to remove.
                 if (!backspace)
                 {
                     e.Use();
@@ -583,9 +576,8 @@ namespace ArabicSupport.Patches
                 return;
             }
 
-            // Elsewhere in right-to-left text, the character that comes just
-            // before the caret in reading order is on its RIGHT (Backspace),
-            // the one just after it on its LEFT (Delete).
+            // Elsewhere in right-to-left text, the character just before the caret in reading
+            // order is on its right (Backspace) and the one just after it is on its left (Delete).
             int removeAt = backspace ? caret : caret - 1;
             if (removeAt < 0 || removeAt >= text.Length || !Bidi.IsStrongRtl(text[removeAt])) return;
 
@@ -595,7 +587,7 @@ namespace ArabicSupport.Patches
             WriteEditor(ed, shorter, removeAt);
             e.Use();
 
-            // Not "Handled": the postfix still re-shapes the neighbours.
+            // Not marked Handled: the postfix still reshapes the neighboring letters.
             state.HasAnchor = true;
             state.Anchor = removeAt;
         }
@@ -613,7 +605,7 @@ namespace ArabicSupport.Patches
             KeysHandled++;
         }
 
-        // ------------------------------------------------------------------
+        // ---- Helpers ----
 
         private static void LogFirstArabicKey(char ch)
         {
@@ -633,7 +625,7 @@ namespace ArabicSupport.Patches
             return (char)('0' + (c >= (char)0x06F0 ? c - 0x06F0 : c - 0x0660));
         }
 
-        /// <summary>The game would silently drop a character the font lacks; do the same instead of inserting a box.</summary>
+        /// <summary>True when the font can draw the character. The game silently drops one it cannot, so this does the same instead of inserting an empty box.</summary>
         private static bool CanRender(object ed, char ch)
         {
             if (ed == null || ch < 128 || ArabicShaper.IsShapeableBase(ch)) return true;
@@ -648,7 +640,7 @@ namespace ArabicSupport.Patches
             }
         }
 
-        /// <summary>Changing the character of the key event is only a convenience; if this engine does not allow it, the key is used as it is.</summary>
+        /// <summary>Changing the character of the key event is a convenience; if the engine does not allow it, the key is used unchanged.</summary>
         private static void SetCharacter(Event e, char c)
         {
             try
@@ -661,7 +653,7 @@ namespace ArabicSupport.Patches
             }
         }
 
-        /// <summary>Ctrl / Alt / Command state of the key event. If this engine cannot tell, no modifier is assumed.</summary>
+        /// <summary>The Ctrl, Alt and Command state of the key event. If the engine cannot report it, no modifier is assumed.</summary>
         private static void ReadModifiers(Event e, out bool command, out bool control, out bool alt)
         {
             command = false;
@@ -680,7 +672,7 @@ namespace ArabicSupport.Patches
             }
         }
 
-        /// <summary>Tells the game's own code that a field changed (our edit consumed the key event, so the game did not).</summary>
+        /// <summary>Tells the game that a field changed. The mod's edit consumed the key event, so the game did not notice the change itself.</summary>
         private static void MarkChanged()
         {
             try
@@ -694,9 +686,9 @@ namespace ArabicSupport.Patches
         }
 
         /// <summary>
-        /// The text editor object the engine keeps for the field that has keyboard
-        /// focus, if it belongs to THIS call (same text, same place on screen).
-        /// Null when there is none, or when this engine has no such object.
+        /// The text editor object that the engine keeps for the field with keyboard focus, if it
+        /// belongs to this call (same text, same place on screen). Null when there is none or
+        /// when the engine has no such object.
         /// </summary>
         private static object FindEditor(Rect rect, string text)
         {
@@ -710,8 +702,9 @@ namespace ArabicSupport.Patches
             }
             catch (MissingMemberException)
             {
-                // QueryStateObject is the careful lookup (it never creates anything). If the engine
-                // does not have it, GetStateObject is the one Unity's own text field uses.
+                // QueryStateObject is the careful lookup because it never creates anything. If the
+                // engine does not have it, fall back to GetStateObject, which Unity's own text
+                // field uses.
                 if (!editorByGetState)
                 {
                     editorByGetState = true;
@@ -760,9 +753,9 @@ namespace ArabicSupport.Patches
     }
 
     /// <summary>
-    /// The few members of the key event that are only conveniences. Each is in its own
-    /// method that is never inlined, so a member this engine does not have makes that one
-    /// call throw (TextInputCore catches it) instead of making the whole typing code fail.
+    /// The few members of the key event that are only conveniences. Each sits in its own
+    /// non-inlined method, so a member that the engine lacks makes only that call throw
+    /// (TextInputCore catches it) instead of making the whole typing code fail.
     /// </summary>
     internal static class EventAccess
     {
@@ -788,11 +781,11 @@ namespace ArabicSupport.Patches
     }
 
     /// <summary>
-    /// Every use of UnityEngine.TextEditor, GUIUtility's state objects and the font of the
-    /// field lives here, in small methods that are never inlined, and the rest of the mod
-    /// only sees "object". If this engine lacks one of these members, the exception comes
-    /// out of the call into one of these methods (where TextInputCore catches it) and not
-    /// out of the compilation of the caller.
+    /// Every use of UnityEngine.TextEditor, GUIUtility's state objects and the field's font
+    /// lives here, in small non-inlined methods, and the rest of the mod only sees "object".
+    /// If the engine lacks one of these members, the exception comes out of the call into
+    /// one of these methods (where TextInputCore catches it) rather than out of the
+    /// compilation of the caller.
     /// </summary>
     internal static class EditorAccess
     {
@@ -813,7 +806,7 @@ namespace ArabicSupport.Patches
             }
             catch (Exception)
             {
-                samePlace = true;      // cannot tell: the same text and focus have to be enough
+                samePlace = true;      // cannot tell: the same text and focus must suffice
             }
 
             return samePlace ? ed : null;
@@ -831,7 +824,7 @@ namespace ArabicSupport.Patches
             return GUIUtility.GetStateObject(typeof(TextEditor), id);
         }
 
-        /// <summary>Same field = same place. The editor's rect can be slightly inset from the one passed to Widgets, so compare by its center.</summary>
+        /// <summary>The same field means the same place. The editor's rect can be slightly inset from the one passed to Widgets, so it is compared by its center.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool PlacementMatches(TextEditor ed, Rect rect, int id)
         {
@@ -874,6 +867,7 @@ namespace ArabicSupport.Patches
         }
     }
 
+    /// <summary>Applies <see cref="TextInputCore"/> to Widgets.TextField(Rect, string).</summary>
     [HarmonyPatch]
     public static class Patch_TextField
     {
@@ -893,6 +887,7 @@ namespace ArabicSupport.Patches
         public static void Finalizer() => TextInputCore.Finalizer();
     }
 
+    /// <summary>Applies <see cref="TextInputCore"/> to Widgets.TextField(Rect, string, int, Regex).</summary>
     [HarmonyPatch]
     public static class Patch_TextFieldLimited
     {
@@ -914,6 +909,7 @@ namespace ArabicSupport.Patches
         public static void Finalizer() => TextInputCore.Finalizer();
     }
 
+    /// <summary>Applies <see cref="TextInputCore"/> to Widgets.TextArea(Rect, string, bool).</summary>
     [HarmonyPatch]
     public static class Patch_TextArea
     {

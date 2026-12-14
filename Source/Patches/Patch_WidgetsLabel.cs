@@ -9,16 +9,15 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Wraps Arabic label text by pixel width before Widgets.Label draws it,
-    /// and gives a one-line label enough height for the dots and tails below
-    /// the baseline (see LabelRoom).
+    /// Processes Arabic label text (shaping, ordering, pixel-width wrapping) before
+    /// Widgets.Label draws it, and gives the label enough height for the dots and
+    /// tails below the baseline (see LabelRoom).
     ///
-    /// This Prefix runs for EVERY label in the game, so the order of checks
-    /// matters: the cheap, thread-safe rejections come first, and the
-    /// main-thread check only runs for labels that really contain Arabic.
-    /// There is no Finalizer: only the label string and the copy of the
-    /// rectangle that Widgets.Label receives are changed, so there is nothing
-    /// to restore afterwards (the caller's own Rect is a separate copy).
+    /// The prefix runs for every label in the game, so the cheap thread-safe
+    /// rejections come first and the main-thread check applies only to labels that
+    /// contain Arabic. No finalizer is needed: only the label string and the
+    /// callee's copy of the rectangle change, and the caller's own Rect is a
+    /// separate copy.
     /// </summary>
     [HarmonyPatch(typeof(Widgets), nameof(Widgets.Label), new[] { typeof(Rect), typeof(string) })]
     [HarmonyPriority(Priority.Last)]
@@ -36,17 +35,17 @@ namespace ArabicSupport.Patches
                 string original = label;
                 float boxHeight = rect.height;
 
-                // Text.WordWrap is off: the game wants ONE line here (buttons,
-                // architect menu tabs...). Wrapping it anyway made a second
-                // line that spilled over the text around it. Width 0 = no wrap.
+                // With Text.WordWrap off the game expects a single line (buttons, architect
+                // tabs, ...), so wrapping anyway would add a line that overlaps its
+                // surroundings. A width of 0 means "do not wrap".
                 string processed = FullPipeline.ProcessKnownArabic(label, Text.WordWrap ? rect.width : 0f, Text.Font);
                 if (processed != null)
                     label = processed;
 
                 LabelRoom.Grow(ref rect, label);
 
-                // A label that wrapped into lines its box has no room for is centred on the box and
-                // runs over its top and bottom; at the top of a window the first line would be cut off.
+                // A label wrapped into more lines than its box can hold is centred on the box and
+                // overflows at both ends; at the top of a window the first line would be clipped.
                 rect = LabelLayout.KeepInsideClipVertically(rect);
 
                 if (Prefs.DevMode)
@@ -60,9 +59,9 @@ namespace ArabicSupport.Patches
 
         private static readonly HashSet<int> reportedHidden = new HashSet<int>();
 
-        // Developer mode only. A label that was cut into lines although its box is one line high
-        // loses every line but the first (the game cuts the rest off). When that happens, say so in
-        // the log with the numbers that decided it, so the cause can be found without guessing.
+        // Developer mode only. A label wrapped into several lines inside a one-line-high box shows
+        // only its first line. This logs the box and text measurements behind that decision so the
+        // cause can be diagnosed.
         private static void ReportHiddenLines(string original, string drawn, float boxWidth, float boxHeight)
         {
             try
@@ -74,7 +73,7 @@ namespace ArabicSupport.Patches
                 if (line <= 0f || boxHeight >= line * 1.5f)
                     return;
 
-                // One report per text and font (the label is drawn again every frame).
+                // One report per text and font (the label is drawn every frame).
                 if (!reportedHidden.Add(original.GetHashCode() * 31 + (int)Text.Font))
                     return;
 
@@ -90,7 +89,7 @@ namespace ArabicSupport.Patches
             }
             catch (Exception)
             {
-                // A diagnostic must never get in the way of drawing.
+                // A diagnostic must never interfere with drawing.
             }
         }
     }

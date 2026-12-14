@@ -6,31 +6,30 @@ using Verse;
 namespace ArabicSupport.Core
 {
     /// <summary>
-    /// Pixel-based RTL-aware line wrapper.
+    /// Pixel-based line wrapper that understands right-to-left text.
     ///
-    /// The incoming Arabic text has already been reshaped and reordered by
-    /// the translation pipeline, so wrapping scans backward. Rich-text state
-    /// is calculated BEFORE wrapping in the string's natural word-array
-    /// order, then looked up by segment index - never inferred from output
-    /// line order.
+    /// The incoming Arabic text is already shaped and in visual order, so a right-to-left
+    /// paragraph is wrapped by scanning its words backward (the first line is at the right end
+    /// of the string). The rich-text tag state is computed before wrapping, in the string's own
+    /// word order, and looked up per segment, so every line opens and closes its own tags.
     ///
-    /// Two optional refinements (both on by default, both switchable in the
-    /// settings window; with both off the result is exactly what this class
-    /// produced before they existed):
-    ///  - an English phrase inside Arabic text is one unit, so a line never
-    ///    breaks in the middle of it (see LatinRunGlue);
-    ///  - an Arabic word wider than the whole line is cut in reading order
-    ///    (its right-hand piece first) instead of being left to the game,
-    ///    which would cut it from the left and show the pieces in the wrong order.
+    /// Two refinements can be switched off in the settings window:
+    ///  - an English phrase inside Arabic text is kept as one unit, so a line never breaks in the
+    ///    middle of it (see LatinRunGlue);
+    ///  - an Arabic word wider than the whole line is cut in reading order (right-hand piece first)
+    ///    instead of being left to the game, which cuts from the left and shows the pieces in the
+    ///    wrong order.
     /// </summary>
     public static class LineWrapper
     {
+        /// <summary>The wrapped lines and the rich-text tags still open after the last line.</summary>
         public struct WrapResult
         {
             public List<string> Lines;
             public List<PlaceholderProtector.OpenTag> ExitTagState;
         }
 
+        /// <summary>Wraps a right-to-left paragraph with the current settings.</summary>
         public static WrapResult Wrap(
             PlaceholderProtector.ProtectedText protectedResult,
             float maxWidth,
@@ -40,6 +39,10 @@ namespace ArabicSupport.Core
                 WrapRules.KeepLatinRuns, WrapRules.SplitWideWords, true);
         }
 
+        /// <summary>
+        /// Wraps <paramref name="protectedResult"/> to <paramref name="maxWidth"/> pixels.
+        /// A non-positive width disables wrapping and returns the text as a single line.
+        /// </summary>
         public static WrapResult Wrap(
             PlaceholderProtector.ProtectedText protectedResult,
             float maxWidth,
@@ -61,13 +64,11 @@ namespace ArabicSupport.Core
 
             var placeholders = protectedResult.Placeholders;
 
-            // Already fits on one line (measured whole, exactly like Unity
-            // does): don't break it. Adding up word widths can come out a
-            // pixel wider than the real line, which split short labels that
-            // the game sized to fit them (trait boxes, tabs) into two lines.
-            // The test uses the box's real width: the safety margin is for the
-            // end of a line that must be broken, not for this decision (see
-            // WrapRules.FitWidth).
+            // Text that fits on one line, measured as a whole like the game does, is not broken.
+            // Summing word widths can overshoot the real width by a pixel, which would split short
+            // labels that the game sized to fit (trait boxes, tabs). The test uses the box's real
+            // width, because the safety margin applies only to the end of a line that must be
+            // broken (see WrapRules.FitWidth).
             if (maxWidth > 0f && TextMeasurer.MeasureWidth(protectedResult.Text, placeholders) <= WrapRules.FitWidth(maxWidth))
                 maxWidth = 0f;
 
@@ -90,8 +91,8 @@ namespace ArabicSupport.Core
 
             string[] words = protectedResult.Text.Split(' ');
 
-            // A Latin run only needs holding together when lines are read from
-            // the right; left-to-right wrapping reads it in its own order.
+            // A Latin run only needs to be kept together when lines are read from the right;
+            // left-to-right wrapping already reads it in its own order.
             if (keepLatinRuns && rightToLeft)
                 words = LatinRunGlue.Glue(words);
 
@@ -121,14 +122,14 @@ namespace ArabicSupport.Core
 
             if (rightToLeft)
             {
-                // The first line of a right-to-left paragraph is at the right
-                // end of the visual string, so its words are taken from the end.
+                // The first line of a right-to-left paragraph is at the right end of the visual
+                // string, so words are taken from the end.
                 int i2 = words.Length - 1;
 
                 while (i2 >= 0)
                 {
-                    // Only the first word of a line can be wider than the line: every
-                    // other word was accepted because it fit next to the ones before it.
+                    // Only the first word of a line can be wider than the line; every other word
+                    // was accepted because it fit next to the words before it.
                     if (splitWideWords && wordWidths[i2] > maxWidth)
                         SplitWideWord(words, wordWidths, stateBefore, stateAfter, i2, maxWidth, placeholders, lines);
 
@@ -154,7 +155,7 @@ namespace ArabicSupport.Core
             }
             else
             {
-                // Left-to-right paragraph: the first line starts at the left.
+                // Left-to-right paragraph: the first line is at the left.
                 for (int i = 0; i < words.Length;)
                 {
                     if (splitWideWords && wordWidths[i] > maxWidth)
@@ -196,6 +197,7 @@ namespace ArabicSupport.Core
             };
         }
 
+        /// <summary>Joins words start..end into a line and wraps it in the tags that are open at its start and end.</summary>
         private static string MakeLine(
             string[] words,
             List<PlaceholderProtector.OpenTag>[] before,
@@ -217,16 +219,14 @@ namespace ArabicSupport.Core
         /// <summary>
         /// Cuts an Arabic word that is wider than a whole line.
         ///
-        /// The word is already in visual order, so its first letters (the ones the
-        /// reader meets first) are at its RIGHT end. The right-hand pieces are
-        /// therefore written out as lines first; what is left on the left is put
-        /// back into the arrays as the word, and the normal loop goes on with it
-        /// (it may even share its line with the words that come before it).
+        /// The word is in visual order, so the letters the reader meets first are at its right
+        /// end. The right-hand pieces are therefore written out as lines first, and the remaining
+        /// left part replaces the word in the arrays, so the normal loop continues with it (it
+        /// can share a line with the words before it).
         ///
-        /// Nothing is cut when the word is an English run, has no Arabic letter,
-        /// or no safe place to cut is found: the game then handles it as before.
-        /// The rich-text state of every piece is worked out from the tags inside
-        /// the word, so each line opens and closes its own tags.
+        /// Nothing is cut when the word is an English run, has no Arabic letter, or has no safe
+        /// cut point; the game then handles it. The tag state of every piece is derived from the
+        /// tags inside the word, so each line opens and closes its own tags.
         /// </summary>
         private static void SplitWideWord(
             string[] words,
@@ -244,7 +244,7 @@ namespace ArabicSupport.Core
                 return;
 
             var startState = before[index];
-            int end = word.Length;      // everything from here to the right is already written out
+            int end = word.Length;      // everything from here to the right has already been written out
             bool cutAny = false;
 
             while (end > 1)
@@ -282,9 +282,9 @@ namespace ArabicSupport.Core
         }
 
         /// <summary>
-        /// Cuts a word wider than the whole line for a left-to-right paragraph.
-        /// Reading starts at the word's left end, so the left-hand pieces are
-        /// written out first and the tail is wrapped with the words after it.
+        /// Cuts a word wider than the whole line in a left-to-right paragraph.
+        /// Reading starts at the left end, so the left-hand pieces are written out first and the
+        /// remaining tail is wrapped together with the words after it.
         /// </summary>
         private static void SplitWideWordLeftToRight(
             string[] words,
@@ -336,9 +336,9 @@ namespace ArabicSupport.Core
         }
 
         /// <summary>
-        /// The longest prefix of word[start..] that fits: widths only grow with
-        /// length, so a binary search finds it. A cut is moved left off a
-        /// haraka (which belongs to the letter before it in logical order).
+        /// Returns the end of the longest prefix of word[start..] that fits, or -1 when there is
+        /// no safe cut. Width grows with length, so a binary search is used. A cut is moved left
+        /// off a haraka, which belongs to the letter before it in logical order.
         /// </summary>
         private static int FindCutLeftToRight(string word, int start, float maxWidth, List<string> placeholders)
         {
@@ -369,6 +369,7 @@ namespace ArabicSupport.Core
             return cut > start ? cut : -1;
         }
 
+        /// <summary>A left-to-right cut before word[at] must not separate a mark from its letter or split a surrogate pair.</summary>
         private static bool CanCutLeftToRight(string word, int at)
         {
             if (ArabicShaper.IsMark(word[at]))
@@ -381,10 +382,10 @@ namespace ArabicSupport.Core
         }
 
         /// <summary>
-        /// Where the right-hand piece of word[0..end) starts: the longest tail that fits
-        /// in <paramref name="maxWidth"/> (a tail is never shorter than one character, so
-        /// the loop in SplitWideWord always makes progress). Returns -1 when no safe
-        /// place exists. Width only grows with length, so a binary search finds it.
+        /// Returns where the right-hand piece of word[0..end) starts: the longest tail that fits
+        /// in <paramref name="maxWidth"/>. A tail is never shorter than one character, so the
+        /// loop in SplitWideWord always progresses. Returns -1 when there is no safe cut.
+        /// Width grows with length, so a binary search is used.
         /// </summary>
         private static int FindCut(string word, int end, float maxWidth, List<string> placeholders)
         {
@@ -414,15 +415,16 @@ namespace ArabicSupport.Core
             return cut < end ? cut : -1;
         }
 
+        /// <summary>True when word[start..end) is no wider than <paramref name="maxWidth"/>.</summary>
         private static bool TailFits(string word, int start, int end, float maxWidth, List<string> placeholders)
         {
             return TextMeasurer.MeasureWidth(word.Substring(start, end - start), placeholders) <= maxWidth;
         }
 
         /// <summary>
-        /// A cut between word[at - 1] and word[at] is not allowed when it would separate a
-        /// haraka from its letter (in visual order the mark comes right BEFORE its letter),
-        /// or the two halves of a surrogate pair.
+        /// A cut between word[at - 1] and word[at] is not allowed when it would separate a haraka
+        /// from its letter (in visual order the mark comes right before its letter) or split a
+        /// surrogate pair.
         /// </summary>
         private static bool CanCutAt(string word, int at)
         {
@@ -438,12 +440,13 @@ namespace ArabicSupport.Core
         private static readonly float[] SpaceWidths = new float[8];
         private static readonly bool[] SpaceWidthsCached = new bool[8];
 
-        /// <summary>Called when the UI font changes - cached space widths belong to the old font.</summary>
+        /// <summary>Clears the cached space widths; call it when the UI font changes.</summary>
         public static void ClearCache()
         {
             System.Array.Clear(SpaceWidthsCached, 0, SpaceWidthsCached.Length);
         }
 
+        // Width of a space in the current font, derived from "i i" so that kerning and rounding match the game.
         private static float MeasureSpaceWidth()
         {
             int fontIndex = (int)Text.Font;
@@ -474,6 +477,7 @@ namespace ArabicSupport.Core
             return result;
         }
 
+        /// <summary>Wraps text measured in the given game font; the previous font is restored afterwards.</summary>
         public static WrapResult Wrap(
             PlaceholderProtector.ProtectedText protectedResult,
             float maxWidth,

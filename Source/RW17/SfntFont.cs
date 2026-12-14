@@ -3,7 +3,7 @@ using System.IO;
 
 namespace ArabicSupport.Fonts
 {
-    /// <summary>Basic checks on TrueType / OpenType font files (RimWorld 1.7 build only).</summary>
+    /// <summary>Basic checks on TrueType and OpenType font files (RimWorld 1.7 build).</summary>
     internal static class SfntFile
     {
         /// <summary>True when the bytes start like a TrueType, OpenType (CFF) or Apple TrueType font.</summary>
@@ -21,32 +21,33 @@ namespace ArabicSupport.Fonts
     }
 
     /// <summary>
-    /// Which characters a font has a glyph for, read from its "cmap" table
+    /// The set of characters a font has a glyph for, read from its "cmap" table
     /// (Basic Multilingual Plane only, which is all this mod needs).
     ///
-    /// RimWorld 1.7's engine cannot be asked "does this font have a glyph for
-    /// X", so the mod looks into the font file itself: it needs to know that
-    /// the font works at all, and whether it carries the pre-placed harakat
-    /// glyphs that fonts built by Tools/build_fonts.py contain.
+    /// The 1.7 engine cannot be queried for glyph coverage, so the mod reads the font file
+    /// itself. It uses the result to confirm that the font is usable and to detect the
+    /// pre-placed harakat glyphs found in fonts built by Tools/build_fonts.py.
     ///
-    /// This reader was compared with fontTools' own cmap for all 83 fonts in
-    /// this repository (6 mod fonts and 77 extra fonts) and gave identical results.
+    /// The reader's output matches fontTools' cmap for all 83 fonts shipped with this
+    /// repository (10 bundled fonts and 73 library fonts).
     /// </summary>
     internal sealed class SfntCoverage
     {
         private readonly HashSet<int> codePoints = new HashSet<int>();
 
+        /// <summary>Number of characters with a glyph.</summary>
         public int Count
         {
             get { return codePoints.Count; }
         }
 
+        /// <summary>True when the font has a glyph for <paramref name="codePoint"/>.</summary>
         public bool Has(int codePoint)
         {
             return codePoints.Contains(codePoint);
         }
 
-        /// <summary>Throws InvalidDataException when the file is not a usable font.</summary>
+        /// <summary>Reads the Unicode cmap subtables (formats 4 and 12). Throws <see cref="InvalidDataException"/> when the data is not a usable font.</summary>
         public static SfntCoverage Read(byte[] font)
         {
             if (!SfntFile.LooksLikeFont(font))
@@ -110,7 +111,7 @@ namespace ArabicSupport.Fonts
                 int rangeOffset = U16(f, rangeBase + 2 * i);
 
                 if (start == 0xFFFF)
-                    continue;                      // the closing segment
+                    continue;                      // closing segment
 
                 for (int cp = start; cp <= end; cp++)
                 {

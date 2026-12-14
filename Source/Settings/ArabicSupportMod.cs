@@ -7,9 +7,17 @@ using Verse;
 
 namespace ArabicSupport.Settings
 {
+    /// <summary>
+    /// Entry point of the mod: loads the settings and draws the "Arabic Support" settings window.
+    /// The window has a reset button and the right-alignment option above three tabs
+    /// (font and size, lines and punctuation, typing/preview/tools).
+    /// </summary>
     public class ArabicSupportMod : Mod
     {
+        /// <summary>The running mod instance (used to find the mod's folder).</summary>
         public static ArabicSupportMod Instance { get; private set; }
+
+        /// <summary>The loaded settings.</summary>
         public static ArabicSupportSettings Settings { get; private set; }
 
         private static readonly string[] SlotLabels = { "Tiny", "Small", "Medium" };
@@ -19,25 +27,24 @@ namespace ArabicSupport.Settings
         };
         private static readonly GameFont[] SlotFonts = { GameFont.Tiny, GameFont.Small, GameFont.Medium };
 
-        // "This is a test text to preview the Arabic font in RimWorld 123",
-        // already reshaped and in visual order, like the translation files.
+        // Preview sample: "This is a test text to preview the Arabic font in RimWorld 123",
+        // already shaped and in visual order, like the translation files.
         private const string ArabicSample =
             "\u0661\u0662\u0663 \uFEAA\uFEDF\uFEAD\uFEED \uFEE2\uFEF3\uFEAD \uFEF2\uFED3 " +
             "\uFEF2\uFE91\uFEAE\uFECC\uFEDF\uFE8D \uFEC2\uFEA8\uFEDF\uFE8D \uFE94\uFEE8\uFEF3\uFE8E\uFECC\uFEE4\uFEDF " +
             "\uFEF2\uFE92\uFEF3\uFEAE\uFEA0\uFE97 \uFEBA\uFEE7 \uFE8D\uFEAC\uFEEB";
 
-        // Harakat preview: "haqqan, shukran jazeelan! ar-rajulu qawiyyun jiddan",
-        // reshaped and in visual order. Shown so you can judge how harakat look
-        // with the chosen font and the "Place harakat" option.
+        // Harakat sample: "haqqan, shukran jazeelan! ar-rajulu qawiyyun jiddan", already shaped and in
+        // visual order. It shows how harakat look with the chosen font and the "Place harakat" option.
         private const string HarakatSample =
             "\u064B\uFE8D\uFEAA\uFE9F \u0651\u064C\uFEF1\uFEEE\uFED7 \u064F\uFEDE\u064F\uFE9F\u0651\u064E\uFEAE\uFEDF\uFE8D " +
             "!\u064B\uFEFC\uFEF3\uFEB0\uFE9F \u064B\uFE8D\uFEAE\uFEDC\uFEB7 \u060C\u064B\uFE8E\uFED8\uFEA3";
 
         private const string LatinSample = "The quick brown fox jumps over the lazy dog 0123456789";
 
-        // "Randall Elliott saved the colony from the big attack in the desert, then went home and
-        // ate with his friends." Already reshaped and in visual order, with an English name inside,
-        // so the preview box below shows the wrapping and the English-name handling.
+        // Paragraph sample: "Randall Elliott saved the colony from the big attack in the desert, then went
+        // home and ate with his friends." Already shaped and in visual order, with an English name inside,
+        // so the preview box shows line wrapping and the handling of English names.
         private const string ParagraphSample =
             ".\uFEEA\uFE8B\uFE8E\uFED7\uFEAA\uFEBB\uFE83 \uFECA\uFEE3 \uFEE1\uFE8E\uFECC\uFEC4\uFEDF\uFE8D " +
             "\uFEDD\uFEED\uFE8E\uFEE8\uFE97\uFEED \uFEDD\uFEB0\uFEE8\uFEE4\uFEDF\uFE8D \uFEF0\uFEDF\uFE87 " +
@@ -45,10 +52,10 @@ namespace ArabicSupport.Settings
             "\uFEAE\uFEF4\uFE92\uFEDC\uFEDF\uFE8D \uFEE1\uFEEE\uFEA0\uFEEC\uFEDF\uFE8D \uFEE6\uFEE3 \uFE93\uFEAE\uFEE4\uFECC\uFE98\uFEB4\uFEE4\uFEDF\uFE8D " +
             "Randall Elliott \uFEAC\uFED8\uFEE7\uFE83";
 
-        // The window is split into three tabs, drawn with the game's own tab bar:
-        //   Font   - the custom font, and the size and position of its text
-        //   Layout - line wrapping, room for dots and tails, dashes/colons/brackets
-        //   Typing - Arabic typing in text boxes, the preview, and the tools
+        // The settings window has three tabs, drawn with the game's own tab bar:
+        //   Font   - the custom font and the size and position of its text
+        //   Layout - line wrapping, room for dots and tails, dashes, colons and brackets
+        //   Typing - Arabic typing in text boxes, the preview and the tools
         private enum Tab { Font, Layout, Typing }
 
         private const int TabCount = 3;
@@ -90,9 +97,9 @@ namespace ArabicSupport.Settings
             bool listOpen = false;
             var list = new Listing_Standard();
 
-            // The tab shown in this frame. A click on the tab bar changes `tab` for the
-            // next frame; everything below keeps using this one, so the scroll position
-            // and height always belong to the content that is really drawn.
+            // The tab shown in this frame. A click on the tab bar changes `tab` for the next
+            // frame; everything below keeps using this value, so the scroll position and
+            // content height always belong to the tab that is actually drawn.
             Tab shown = tab;
             int index = (int)shown;
 
@@ -104,8 +111,8 @@ namespace ArabicSupport.Settings
                     catalogRefreshed = true;
                 }
 
-                // Font changed since last frame: row heights changed, so the
-                // old content heights / scroll positions are meaningless.
+                // After a font change the row heights differ, so the stored content heights
+                // and scroll positions no longer apply.
                 if (seenApplyCount != FontManager.ApplyCount)
                 {
                     seenApplyCount = FontManager.ApplyCount;
@@ -120,15 +127,14 @@ namespace ArabicSupport.Settings
                 string wrapBefore = WrapSnapshot(s);
                 bool affixesBefore = s.mirrorRuntimeAffixes;
 
-                // Always-visible way out, above the tabs.
+                // Reset button, always visible above the tabs.
                 Text.Font = GameFont.Small;
                 Rect resetRect = new Rect(inRect.x, inRect.y, Mathf.Min(260f, inRect.width), 30f);
                 if (Widgets.ButtonText(resetRect, UiText.Get("ArabicSupport_ResetToGameFont", "Use the game font (reset)")))
                     s.ResetToGameFont();
 
-                // Right-to-left alignment is the setting most people look for, so it sits here, above
-                // the tabs, where it is on screen whichever tab is open (at the right edge, the side an
-                // Arabic reader starts from).
+                // The right-alignment option sits above the tabs, at the right edge, so that it is
+                // visible whichever tab is open.
                 float alignWidth = Mathf.Min(380f, inRect.width - resetRect.width - 16f);
                 if (alignWidth >= 160f)
                 {
@@ -156,9 +162,8 @@ namespace ArabicSupport.Settings
                 Widgets.BeginScrollView(scrollRect, ref scrolls[index], view);
                 scrollOpen = true;
 
-                // One column only: by default Listing_Standard starts a new
-                // column when the content is taller than the view, which put
-                // the size/position settings outside the window.
+                // A single column: by default Listing_Standard starts a new column when the
+                // content is taller than the view, which would push settings out of the window.
                 list.maxOneColumn = true;
                 list.Begin(view);
                 listOpen = true;
@@ -168,11 +173,11 @@ namespace ArabicSupport.Settings
                 if (Snapshot(s) != before)
                     FontManager.RequestApply();
 
-                // A wrapping option changed: wrapped labels in the cache are stale.
+                // A wrapping option changed, so cached wrapped labels are stale.
                 if (WrapSnapshot(s) != wrapBefore)
                     TextCaches.ClearProcessed();
 
-                // The dash/colon option changes the text itself, which the measuring cache also holds.
+                // The dash/colon option changes the text itself, which the measuring cache also stores.
                 if (s.mirrorRuntimeAffixes != affixesBefore)
                 {
                     DisplayText.MirrorAffixesEnabled = s.mirrorRuntimeAffixes;
@@ -181,7 +186,7 @@ namespace ArabicSupport.Settings
             }
             catch (System.Exception ex)
             {
-                // Logged, and the window keeps drawing next frame.
+                // Logged once; the window is drawn again next frame.
                 Log.ErrorOnce("[Arabic Support] Settings window failed: " + ex, 102783462);
             }
             finally
@@ -197,7 +202,7 @@ namespace ArabicSupport.Settings
             }
         }
 
-        // ---- Tabs ------------------------------------------------------------------------------
+        // ---- Tabs ----
 
         private void DrawTabBar(Rect menu)
         {
@@ -226,7 +231,7 @@ namespace ArabicSupport.Settings
             }
         }
 
-        // ---- Font, size and position -----------------------------------------------------------
+        // ---- Font, size and position ----
 
         private void DrawFontTab(Listing_Standard list, ArabicSupportSettings s)
         {
@@ -243,7 +248,7 @@ namespace ArabicSupport.Settings
             if (catalog.Count == 0)
             {
                 Note(list, UiText.Get("ArabicSupport_NoFontsFoundIn",
-                    "No fonts found in {0}. Run the 'Build Mod' GitHub action (or Tools/build_fonts.py) to create them.",
+                    "No fonts found in {0}. Please reinstall the mod.",
                     FontManager.FontsDirectory ?? "<mod>/Fonts"));
             }
             else
@@ -266,7 +271,7 @@ namespace ArabicSupport.Settings
 
 #if !RW17
             // RimWorld 1.7 draws text boxes with the same font objects as labels,
-            // so there is no separate choice to make there.
+            // so there is no separate option for them.
             list.CheckboxLabeled(UiText.Get("ArabicSupport_ApplyToTextFields", "Also use it in text fields"), ref s.applyToTextFields,
                 UiText.Get("ArabicSupport_ApplyToTextFields_Tip", "Use the custom font for typing boxes (search fields, renaming, etc.) too."));
 #endif
@@ -277,15 +282,15 @@ namespace ArabicSupport.Settings
                     "(for example tanween on a final alef). Works with fonts made for this mod."));
 
 #if !RW17
-            // Unity-only feature (Font.RequestCharactersInTexture); the 1.7 build does not use it.
+            // Unity only (Font.RequestCharactersInTexture); the 1.7 build does not use it.
             list.CheckboxLabeled(UiText.Get("ArabicSupport_PrewarmGlyphs", "Prepare letters in advance (smoother)"), ref s.prewarmGlyphs,
                 UiText.Get("ArabicSupport_PrewarmGlyphs_Tip",
                     "Draws all Arabic and English letters once when the font is applied, so the game " +
                     "doesn't stutter the first time a new letter appears."));
 #endif
 
-            // Sizes and positions belong to the custom font, so they come after it on the same tab
-            // (and, like the options above, only while the custom font is on).
+            // Size and position apply to the custom font, so they follow it on the same tab
+            // and, like the options above, are shown only while the custom font is on.
             list.Gap(12f);
             DrawSizeSection(list, s);
         }
@@ -296,15 +301,15 @@ namespace ArabicSupport.Settings
 
             bool verticalShift = true;
 #if RW17
-            // Some game versions cannot move text up or down; then the sliders are not shown.
+            // The vertical-shift sliders are hidden on game versions that cannot move text up or down.
             verticalShift = FontManager.SupportsVerticalOffset;
 #endif
 
             for (int i = 0; i < ArabicSupportSettings.SlotCount; i++)
             {
                 string slotName = UiText.Raw(SlotKeys[i], SlotLabels[i]);
-                // The sliders show the change from the mod's own default size and position, so they
-                // read 0 until the player moves them (see ArabicSupportSettings.BaseSizeOffset).
+                // The sliders show the change from the mod's default size and position, so they read 0
+                // until moved (see ArabicSupportSettings.BaseSizeOffset).
                 int defaultSize = FontManager.GameSize(i) + ArabicSupportSettings.BaseSizeOffset(i);
                 Note(list, UiText.Get("ArabicSupport_SizeLine", "{0}: {1}px  (default: {2}px, change {3})",
                     slotName, defaultSize + s.sizeOffsets[i], defaultSize, Signed(s.sizeOffsets[i])));
@@ -322,7 +327,7 @@ namespace ArabicSupport.Settings
                 s.ResetFontSettings();
         }
 
-        // ---- Lines and punctuation: line wrapping, label height, dashes/colons/brackets ----------
+        // ---- Lines and punctuation: line wrapping, label height, dashes, colons and brackets ----
 
         private void DrawLayoutTab(Listing_Standard list, ArabicSupportSettings s)
         {
@@ -369,7 +374,7 @@ namespace ArabicSupport.Settings
                 s.ResetLayoutSettings();
         }
 
-        // ---- Typing, preview and tools ---------------------------------------------------------
+        // ---- Typing, preview and tools ----
 
         private void DrawTypingTab(Listing_Standard list, ArabicSupportSettings s)
         {
@@ -410,8 +415,8 @@ namespace ArabicSupport.Settings
             }
             Text.Font = previous;
 
-            // A paragraph in a box of adjustable width: shows the wrapping options at work,
-            // drawn through the same code as the game's own text.
+            // A paragraph in a box of adjustable width, drawn through the same code path as the
+            // game's own text, to show the effect of the wrapping options.
             list.Gap(6f);
             float maxBox = Mathf.Max(140f, list.ColumnWidth - 8f);
             previewWidth = Mathf.Clamp(previewWidth, 120, Mathf.RoundToInt(maxBox));
@@ -441,7 +446,7 @@ namespace ArabicSupport.Settings
                 TextCaches.ClearAll();
         }
 
-        // "El Messiri Bold", or "Cairo Bold (default)" for the font the mod starts with.
+        // Display name of a font, e.g. "El Messiri Bold"; the default font is shown as "Cairo Bold (default)".
         private static string FontLabel(string id)
         {
             string label = FontManager.Pretty(id);
@@ -467,6 +472,7 @@ namespace ArabicSupport.Settings
             return options;
         }
 
+        // A string that changes whenever a font-related option changes, used to detect edits within a frame.
         private static string Snapshot(ArabicSupportSettings s)
         {
             return string.Concat(
@@ -477,8 +483,8 @@ namespace ArabicSupport.Settings
                 string.Join(",", s.sizeOffsets), "|", string.Join(",", s.verticalOffsets));
         }
 
-        // The options that change what the wrapper produces (the label height is applied
-        // while drawing and never enters the cache).
+        // The options that change what the wrapper produces. The label height is applied while
+        // drawing and never enters the cache, so it is not included.
         private static string WrapSnapshot(ArabicSupportSettings s)
         {
             return string.Concat(
@@ -488,9 +494,8 @@ namespace ArabicSupport.Settings
 
         private static string Signed(int v) => v > 0 ? "+" + v : v.ToString();
 
-        // Labels drawn through Widgets.Label (and so through this mod's
-        // wrapping) without depending on Listing_Standard.Label, whose
-        // signature differs between RimWorld 1.5 and 1.6.
+        // Draws a label through Widgets.Label, and therefore through this mod's wrapping, without
+        // depending on Listing_Standard.Label, whose signature differs between RimWorld 1.5 and 1.6.
         private static void LabelLine(Listing_Standard list, string text)
         {
             float h = Text.CalcHeight(text, list.ColumnWidth);
@@ -498,6 +503,7 @@ namespace ArabicSupport.Settings
             list.Gap(2f);
         }
 
+        // A line of explanatory text in the small font.
         private static void Note(Listing_Standard list, string text)
         {
             GameFont previous = Text.Font;
@@ -506,6 +512,7 @@ namespace ArabicSupport.Settings
             Text.Font = previous;
         }
 
+        // A section heading in the medium font, followed by a separator line.
         private static void Header(Listing_Standard list, string text)
         {
             GameFont previous = Text.Font;

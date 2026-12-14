@@ -13,29 +13,26 @@ using Verse;
 namespace ArabicSupport.Fonts
 {
     /// <summary>
-    /// Replaces RimWorld's UI font with one of the fonts in the mod's Fonts
-    /// folder.
+    /// Replaces RimWorld's UI font with one of the fonts in the mod's Fonts folder.
     ///
-    /// Every "&lt;Name&gt;.fontbundle" file in Fonts/ is one font (built by
-    /// Tools/build_fonts.py from FontSources/). The font's own Latin letters
-    /// are used for English text. Players can drop extra .fontbundle files
-    /// (for example from the FontLibrary folder of the GitHub repository)
-    /// into Fonts/ and they show up in the settings automatically.
+    /// Every "&lt;Name&gt;.fontbundle" file in Fonts/ is one font (built by Tools/build_fonts.py
+    /// from FontSources/). The font's own Latin letters are used for English text. Additional
+    /// .fontbundle files (for example from the FontLibrary folder of the repository) can be
+    /// placed in Fonts/ and appear in the settings automatically.
     ///
-    /// Older builds named their files "&lt;Name&gt;__Same.fontbundle"; those
-    /// are still accepted (shown as "&lt;Name&gt;"). Old pair files with a
-    /// separate English font ("&lt;Name&gt;__Roboto" etc.) are ignored.
+    /// Legacy file names are also accepted: "&lt;Name&gt;__Same.fontbundle" is listed as
+    /// "&lt;Name&gt;", while legacy pair files with a separate English font
+    /// ("&lt;Name&gt;__Roboto" and similar) are ignored.
     ///
-    /// RimWorld draws all IMGUI text through the GUIStyle arrays on
-    /// Verse.Text (fontStyles, textFieldStyles, textAreaStyles,
-    /// textAreaReadOnlyStyles), one style per GameFont. Changing the font on
-    /// those styles in place changes it everywhere, including Text.CalcSize /
-    /// CalcHeight, so this mod's wrapping measures with the new font.
+    /// RimWorld draws all IMGUI text through the GUIStyle arrays on Verse.Text (fontStyles,
+    /// textFieldStyles, textAreaStyles, textAreaReadOnlyStyles), one style per GameFont.
+    /// Changing the font on those styles in place changes it everywhere, including
+    /// Text.CalcSize and Text.CalcHeight, so the mod's wrapping measures with the new font.
     /// Text's private line-height cache is recomputed after each change.
     ///
-    /// Changes are applied from Root.OnGUI (Patch_RootOnGUI), main thread,
-    /// and only at the start of a frame (the Layout event) so that a window's
-    /// layout and repaint passes never see two different fonts.
+    /// Changes are applied from Root.OnGUI (Patch_RootOnGUI) on the main thread, and only at
+    /// the start of a frame (the Layout event), so that the layout and repaint passes of a
+    /// window never see two different fonts.
     /// </summary>
     public static class FontManager
     {
@@ -43,7 +40,7 @@ namespace ArabicSupport.Fonts
         {
             public Font Font;
             public int FontSize;       // the raw value stored on the style (may be 0)
-            public int EffectiveSize;  // what that 0 actually meant in pixels
+            public int EffectiveSize;  // the size in pixels that a raw value of 0 stands for
             public Vector2 ContentOffset;
         }
 
@@ -52,13 +49,13 @@ namespace ArabicSupport.Fonts
             "fontStyles", "textFieldStyles", "textAreaStyles", "textAreaReadOnlyStyles"
         };
 
-        // Fallback sizes only used if neither the style nor its font report one.
+        // Fallback sizes, used only when neither the style nor its font reports one.
         private static readonly int[] DefaultSizes = { 11, 14, 20 };
 
         public const string BundleExtension = ".fontbundle";
 
-        // Old file names: "<Name>__Same.fontbundle" (accepted) and
-        // "<Name>__<EnglishFont>.fontbundle" (ignored).
+        // Legacy file names: "<Name>__Same.fontbundle" is accepted and
+        // "<Name>__<EnglishFont>.fontbundle" is ignored.
         private const string LegacySeparator = "__";
         private const string LegacySameSuffix = "__Same";
 
@@ -70,8 +67,7 @@ namespace ArabicSupport.Fonts
         private static float[] originalSpaceBetweenLines;
         private static bool reflectionDone;
 
-        // Fonts (and their bundles) stay loaded for the session; each font is
-        // loaded at most once.
+        // Fonts and their bundles stay loaded for the session; each font is loaded at most once.
         private static readonly Dictionary<string, Font> loadedFonts = new Dictionary<string, Font>();
         private static readonly List<AssetBundle> loadedBundles = new List<AssetBundle>();
 
@@ -80,13 +76,18 @@ namespace ArabicSupport.Fonts
         private static int driftReapplies;
         private const int MaxDriftReapplies = 3;
 
+        /// <summary>A short message describing the font in use or why the game font is used instead.</summary>
         public static string Status { get; private set; } = "";
+        /// <summary>True while a custom font is applied to the game's styles.</summary>
         public static bool IsCustomFontActive => appliedFont != null;
+
+        /// <summary>The font currently applied, or null when the game font is in use.</summary>
         public static Font AppliedFont => appliedFont;
 
         /// <summary>Bumped after every apply; the settings window uses it to reset its layout.</summary>
         public static int ApplyCount { get; private set; }
 
+        /// <summary>Asks for the current settings to be applied at the next safe moment (the start of a frame).</summary>
         public static void RequestApply()
         {
             pending = true;
@@ -102,7 +103,7 @@ namespace ArabicSupport.Fonts
 
             if (pending)
             {
-                // Don't rebuild fonts every frame while a slider is dragged.
+                // Do not rebuild fonts every frame while a slider is being dragged.
                 if (Input.GetMouseButton(0) && appliedFont != null)
                     return;
 
@@ -111,10 +112,9 @@ namespace ArabicSupport.Fonts
                 return;
             }
 
-            // Something (a language reload, another mod) replaced our font on
-            // the styles. Re-capture what is there now as the new "original"
-            // and apply again - but give up after a few tries so two font
-            // mods can't fight each other every frame.
+            // Something (a language reload, another mod) replaced the font on the styles.
+            // Capture what is there now as the new "original" and apply again, but give
+            // up after a few attempts so that two font mods cannot fight every frame.
             if (appliedFont != null && styleGroups != null && styleGroups[0] != null &&
                 styleGroups[0].Length > 1 && styleGroups[0][1] != null &&
                 styleGroups[0][1].font != appliedFont)
@@ -134,7 +134,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // ------------------------------------------------------------------
+        // ---- Access to the game's text styles ----
 
         private static void EnsureReflection()
         {
@@ -202,7 +202,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        /// <summary>Game's own pixel size for a GameFont slot (for the settings UI).</summary>
+        /// <summary>The game's own pixel size for a GameFont slot (used by the settings window).</summary>
         public static int GameSize(int index)
         {
             if (originals != null && originals[0] != null && index < originals[0].Length)
@@ -221,7 +221,7 @@ namespace ArabicSupport.Fonts
                     return;
                 }
 
-                // Every apply writes all offsets afresh, so nothing can stay "suspended" across one.
+                // Every apply writes all offsets afresh, so nothing stays suspended across one.
                 suspendDepth = 0;
                 liftedBy = null;
 
@@ -307,8 +307,8 @@ namespace ArabicSupport.Fonts
                     s.font = font;
                     s.fontSize = Mathf.Max(4, o.EffectiveSize + settings.GetSizeOffset(i));
 
-                    // Vertical nudge only for plain labels: offsetting text
-                    // fields would misplace the caret relative to the text.
+                    // The vertical nudge applies to plain labels only: offsetting text fields
+                    // would misplace the caret relative to the text.
                     s.contentOffset = isLabelGroup
                         ? o.ContentOffset + new Vector2(0f, settings.GetVerticalOffset(i))
                         : o.ContentOffset;
@@ -346,21 +346,20 @@ namespace ArabicSupport.Fonts
             appliedVertical = null;
         }
 
-        // ------------------------------------------------------------------
-        // Labels that must not follow the "vertical offset" sliders.
+        // ---- Labels that must not follow the vertical-offset sliders ----
         //
-        // The sliders move all label text of one size up or down (the content
-        // offset of that size's label style). That is meant for words. The
-        // priority numbers of the Work tab are drawn with the same styles, so
-        // they would move with the words. Patch_WorkPriorityNumbers calls
-        // SuspendVerticalOffset right before such a number is drawn and
-        // ResumeVerticalOffset right after: in between, the label styles have
+        // The sliders shift all label text of one size up or down (the content offset
+        // of that size's label style), which is intended for words. The priority numbers
+        // of the Work tab are drawn with the same styles and would move with the words.
+        // Patch_WorkPriorityNumbers calls SuspendVerticalOffset right before such a number
+        // is drawn and ResumeVerticalOffset right after; in between, the label styles have
         // the game's own offset again. Calls may nest (a cell that draws a box).
 
-        private static int[] appliedVertical;   // per slot: the vertical offset now on the label style (null = custom font off)
-        private static int[] liftedBy;          // per slot: the offset taken off while suspended (0 = style untouched)
+        private static int[] appliedVertical;   // per slot: the vertical offset currently on the label style (null = custom font off)
+        private static int[] liftedBy;          // per slot: the offset removed while suspended (0 = style untouched)
         private static int suspendDepth;
 
+        /// <summary>Temporarily gives the label styles the game's own vertical offset. Calls may nest.</summary>
         public static void SuspendVerticalOffset()
         {
             if (++suspendDepth > 1)
@@ -396,6 +395,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>Ends the matching <see cref="SuspendVerticalOffset"/> and restores the configured offset.</summary>
         public static void ResumeVerticalOffset()
         {
             if (suspendDepth <= 0)
@@ -434,11 +434,10 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // Rasterise the common glyphs now, once, instead of one by one in the
-        // middle of the game (each new glyph can make Unity rebuild the font
-        // texture, which is a visible hitch on slow devices). Covers every
-        // size the custom font is used at: labels AND text fields (the base
-        // Arabic letters typed into text boxes are included).
+        // Rasterizes the common glyphs once, up front, instead of one by one during play
+        // (each new glyph can make Unity rebuild the font texture, a visible hitch on slow
+        // devices). Covers every size the custom font is used at, for labels and text fields,
+        // including the base Arabic letters typed into text boxes.
         private static string prewarmText;
 
         private static void Prewarm()
@@ -476,9 +475,9 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        // Same measurement Verse.Text's static constructor does - with the
-        // game font active, the original values are restored instead. Every
-        // new value is sanity-checked: a font that reports a zero / absurd
+        // Recomputes the line metrics with the same measurement as Verse.Text's static
+        // constructor; with the game font active the original values are restored instead.
+        // Every new value is sanity-checked, because a font that reports a zero or absurd
         // line height would otherwise collapse every row in the UI.
         private static void RecomputeLineMetrics()
         {
@@ -560,9 +559,9 @@ namespace ArabicSupport.Fonts
             GameTextCaches.Reset();
         }
 
-        // ------------------------------------------------------------------
-        // Font catalog
+        // ---- Font catalog ----
 
+        /// <summary>The mod's Fonts folder, or null when the mod folder is unknown.</summary>
         public static string FontsDirectory
         {
             get
@@ -587,6 +586,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>True when a font with this id is available.</summary>
         public static bool HasFont(string id)
         {
             if (catalog == null)
@@ -594,6 +594,7 @@ namespace ArabicSupport.Fonts
             return id != null && catalog.ContainsKey(id);
         }
 
+        /// <summary>Rescans the Fonts folder and rebuilds the list of available fonts.</summary>
         public static void RefreshCatalog()
         {
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -610,12 +611,12 @@ namespace ArabicSupport.Fonts
 
                         if (name.IndexOf(LegacySeparator, StringComparison.Ordinal) >= 0)
                         {
-                            // Old build: keep "<Name>__Same", skip separate-English pairs.
+                            // Legacy name: keep "<Name>__Same" and skip separate-English pairs.
                             if (!name.EndsWith(LegacySameSuffix, StringComparison.OrdinalIgnoreCase))
                                 continue;
                             id = name.Substring(0, name.Length - LegacySameSuffix.Length);
                             if (id.Length == 0 || result.ContainsKey(id))
-                                continue; // a new-style "<Name>.fontbundle" wins
+                                continue; // a plain "<Name>.fontbundle" takes precedence
                         }
 
                         if (id.Length > 0)
@@ -644,7 +645,7 @@ namespace ArabicSupport.Fonts
             catalogIds = ids;
         }
 
-        // Families A to Z, and inside a family from light to heavy: "Cairo-Medium" < "Cairo-Bold" < "Tajawal-Bold" ...
+        // Families A to Z and, within a family, light to heavy: "Cairo-Medium" < "Cairo-Bold" < "Tajawal-Bold", ...
         private static int CompareFontIds(string a, string b)
         {
             SplitId(a, out string famA, out string styleA);
@@ -713,8 +714,7 @@ namespace ArabicSupport.Fonts
                                 .Replace("Extra Light", "ExtraLight");
         }
 
-        // ------------------------------------------------------------------
-        // Loading
+        // ---- Loading ----
 
         private static Font ResolveFont(ArabicSupportSettings settings, out string fontId, out string error)
         {
@@ -731,7 +731,7 @@ namespace ArabicSupport.Fonts
             List<string> ids = Catalog;
             if (ids.Count == 0)
             {
-                error = "No .fontbundle files in " + dir + ". Run the 'Build Mod' GitHub action with 'build fonts' ticked (or Tools/build_fonts.py).";
+                error = "No .fontbundle files in " + dir + ". Please reinstall the mod.";
                 return null;
             }
 
@@ -785,7 +785,7 @@ namespace ArabicSupport.Fonts
                     return null;
                 }
 
-                // Kept loaded for the session: the Font object lives in it.
+                // Kept loaded for the session because the Font object lives in the bundle.
                 loadedBundles.Add(bundle);
 
                 Font[] fonts = bundle.LoadAllAssets<Font>();

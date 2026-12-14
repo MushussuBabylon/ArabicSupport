@@ -10,20 +10,19 @@ using Verse;
 namespace ArabicSupport.Settings
 {
     /// <summary>
-    /// The text of the settings window.
+    /// Supplies the text of the settings window.
     ///
     /// Every string has a key in Languages/*/Keyed/ArabicSupport.xml and an English
-    /// fallback written next to it in the code, so the window reads the same in a
-    /// language that has no file for it and nothing is ever blank.
+    /// fallback next to it in the code, so the window is never blank, even in a
+    /// language that has no translation file.
     ///
-    /// The Arabic file holds plain Arabic in reading order (no joined forms, no
-    /// reordering). The window is drawn with the same visual text the translation
-    /// uses, so Arabic text is run through the mod's own shaper once and the result
-    /// is kept (this is the only place the mod shapes anything at draw time, and it
-    /// is a few dozen short strings, not the game's text).
+    /// The Arabic file holds plain Arabic in logical (reading) order, without joined
+    /// forms or reordering. Text is therefore passed through the mod's own shaper once
+    /// and the result is cached. This is the only place the mod shapes text at draw
+    /// time, and it covers only a few dozen short strings, not the game's own text.
     ///
-    /// The game's translation lookup is called by name: if the game ever renames it,
-    /// the English text is used instead of a failure.
+    /// The game's translation lookup is called by name; if it is renamed in a future
+    /// version, the English text is used instead.
     /// </summary>
     internal static class UiText
     {
@@ -35,8 +34,8 @@ namespace ArabicSupport.Settings
         private static bool lookupResolved;
 
         /// <summary>
-        /// The text of <paramref name="key"/> in the active language, as plain logical text
-        /// (Arabic not yet shaped). Use it for the pieces that go into <see cref="Get"/>.
+        /// The text of <paramref name="key"/> in the active language as logical text
+        /// (Arabic not yet shaped). Use it for the pieces that are passed to <see cref="Get"/>.
         /// </summary>
         public static string Raw(string key, string english)
         {
@@ -44,15 +43,15 @@ namespace ArabicSupport.Settings
         }
 
         /// <summary>
-        /// The text ready to draw: looked up, filled in with <paramref name="args"/>
-        /// ({0}, {1}...), and, for Arabic, shaped and put in visual order.
+        /// The text ready to draw: looked up, formatted with <paramref name="args"/>
+        /// ({0}, {1}, ...) and, for Arabic, shaped and put in visual order.
         /// </summary>
         public static string Get(string key, string english, params object[] args)
         {
             return Show(Format(Raw(key, english), english, args));
         }
 
-        /// <summary>Logical text to drawable text. English (and anything without Arabic) is returned as it is.</summary>
+        /// <summary>Converts logical text to drawable text. Text without Arabic is returned unchanged.</summary>
         public static string Show(string logical)
         {
             if (string.IsNullOrEmpty(logical) || !ArabicDetector.ContainsArabic(logical))
@@ -68,7 +67,7 @@ namespace ArabicSupport.Settings
             }
             catch (Exception ex)
             {
-                Log.ErrorOnce("[Arabic Support] Could not shape a settings text: " + ex.Message, 102783481);
+                Log.ErrorOnce("[Arabic Support] Could not shape a settings text: " + ex.Message, 102783483);
                 visual = logical;
             }
 
@@ -90,7 +89,7 @@ namespace ArabicSupport.Settings
             }
             catch (FormatException)
             {
-                // A translation lost or misspelt a {0}: use the English pattern instead.
+                // The translation lost or misspelled a {0}: fall back to the English pattern.
                 try
                 {
                     return string.Format(CultureInfo.InvariantCulture, english, args);
@@ -138,7 +137,7 @@ namespace ArabicSupport.Settings
             }
             catch (Exception ex)
             {
-                tryTranslate = null;    // stop asking: the English text is used from now on
+                tryTranslate = null;    // stop looking up translations; English is used from now on
                 Log.ErrorOnce("[Arabic Support] Translation lookup failed, using English: " + ex.Message, 102783482);
                 return false;
             }

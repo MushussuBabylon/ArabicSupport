@@ -6,30 +6,30 @@ using UnityEngine;
 namespace ArabicSupport.Fonts
 {
     /// <summary>
-    /// The few pieces of RimWorld 1.7's engine (Waylith) that the font code
-    /// needs (RimWorld 1.7 build only).
+    /// Reflection access to the parts of RimWorld 1.7's engine (Waylith) that the font code
+    /// needs (RimWorld 1.7 build).
     ///
-    /// This mod is compiled against RimWorld 1.6's reference assemblies - there
-    /// is no reference package for 1.7 - so everything that only exists in the
-    /// new engine is reached by reflection, in this one file. If a name is not
-    /// found (an older game, or a later 1.7 patch that renames something),
-    /// <see cref="Problem"/> says what is missing and the mod keeps the game's
-    /// own font instead of failing.
+    /// The mod compiles against RimWorld 1.6's reference assemblies, since no reference
+    /// package exists for 1.7, so everything specific to the new engine is reached by
+    /// reflection in this one file. If a member cannot be found (an older game, or a later
+    /// 1.7 patch that renames something), <see cref="Problem"/> describes what is missing and
+    /// the mod keeps the game's own font instead of failing.
     ///
-    /// What is used, and where it was seen working:
+    /// Members used:
     ///   UnityStubs.Gui.GuiBackend.Current                    the GUI backend; null until the game draws its first frame
-    ///   IGuiBackend.RegisterFont(name, bytes, size, mode)    -> font index, or below 0 when the bytes are not a font
-    ///   UnityEngine.Font.GameFontIndex  (get/set)            which registered font a Font object draws with
+    ///   IGuiBackend.RegisterFont(name, bytes, size, mode)    returns a font index, or below 0 when the bytes are not a font
+    ///   UnityEngine.Font.GameFontIndex  (get/set)            the registered font a Font object draws with
     ///   UnityEngine.Font._material      (private field)      reset after the index changes
-    /// RegisterFont remembers a font by its name and byte length only, so the
-    /// callers put the font's hash and the pixel size into the name.
+    ///
+    /// RegisterFont identifies a font by its name and byte length only, so callers include
+    /// the font's hash and pixel size in the name.
     /// </summary>
     internal static class WaylithFonts
     {
         private const BindingFlags AnyMember =
             BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
-        // The rendering mode that readable-fonts17 registers its fonts with (it names it "HintedSmooth").
+        // Rendering mode passed to RegisterFont (smooth, hinted).
         private const int SmoothHintedMode = 1;
 
         private static bool resolved;
@@ -57,8 +57,8 @@ namespace ArabicSupport.Fonts
         }
 
         /// <summary>
-        /// The engine's GUI backend, or null while the game has not started
-        /// drawing yet (try again next frame) or when <see cref="Problem"/> is set.
+        /// Returns the engine's GUI backend, or null while the game has not started drawing
+        /// (try again next frame) or when <see cref="Problem"/> is set.
         /// </summary>
         public static object GetBackend()
         {
@@ -78,7 +78,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        /// <summary>Registers font file bytes with the engine; returns the font index (below 0 = rejected).</summary>
+        /// <summary>Registers font file bytes with the engine and returns the font index (below 0 when rejected).</summary>
         public static int Register(object backend, string name, byte[] data, float size)
         {
             MethodInfo method = FindRegisterMethod(backend);
@@ -97,6 +97,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>Gets the index of the registered font that <paramref name="font"/> draws with.</summary>
         public static int GetIndex(Font font)
         {
             Resolve();
@@ -106,6 +107,7 @@ namespace ArabicSupport.Fonts
             return Convert.ToInt32(indexProperty.GetValue(font, null));
         }
 
+        /// <summary>Makes <paramref name="font"/> draw with the registered font at <paramref name="index"/>.</summary>
         public static void SetIndex(Font font, int index)
         {
             Resolve();
@@ -115,7 +117,7 @@ namespace ArabicSupport.Fonts
             indexProperty.SetValue(font, index, null);
         }
 
-        /// <summary>The font's pixel size as the engine reports it; 0 when unknown.</summary>
+        /// <summary>Returns the font's pixel size as reported by the engine, or 0 when unknown.</summary>
         public static int GetSize(Font font)
         {
             Resolve();
@@ -132,13 +134,14 @@ namespace ArabicSupport.Fonts
             }
         }
 
-        /// <summary>The font's cached material (an engine object), or null.</summary>
+        /// <summary>Returns the font's cached material (an engine object), or null.</summary>
         public static object GetMaterial(Font font)
         {
             Resolve();
             return materialField == null ? null : materialField.GetValue(font);
         }
 
+        /// <summary>Replaces the font's cached material; used to reset it after the font index changes.</summary>
         public static void SetMaterial(Font font, object material)
         {
             Resolve();
@@ -146,8 +149,9 @@ namespace ArabicSupport.Fonts
                 materialField.SetValue(font, material);
         }
 
-        // ------------------------------------------------------------------
+        // ---- Member lookup ----
 
+        /// <summary>Looks up the engine members once and records <see cref="Problem"/> when something is missing.</summary>
         private static void Resolve()
         {
             if (resolved)
@@ -199,6 +203,7 @@ namespace ArabicSupport.Fonts
             }
         }
 
+        /// <summary>Searches all loaded assemblies for a type by full name.</summary>
         private static Type FindType(string fullName)
         {
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -218,7 +223,7 @@ namespace ArabicSupport.Fonts
             return null;
         }
 
-        /// <summary>RegisterFont(string, byte[], float, int) of the backend - or the 3-argument form.</summary>
+        /// <summary>Finds the backend's RegisterFont(string, byte[], float, int), or its three-argument form.</summary>
         private static MethodInfo FindRegisterMethod(object backend)
         {
             if (registerMethod != null)
@@ -229,7 +234,7 @@ namespace ArabicSupport.Fonts
 
             var types = new List<Type>();
             if (backendType != null)
-                types.Add(backendType);            // the interface method is invoked on the object, so it is tried first
+                types.Add(backendType);            // the interface is searched first because the method is invoked through it
             types.Add(backend.GetType());
 
             MethodInfo withoutMode = null;

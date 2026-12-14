@@ -8,16 +8,16 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Same approach as Patch_WidgetsLabel: cheap thread-safe rejections
-    /// first, main-thread check only for Arabic text. A Finalizer alone
-    /// (no Postfix) restores the original label text, since GUIContent is
-    /// a shared object that must not keep the wrapped version.
+    /// Widgets.Label(Rect, GUIContent) counterpart of Patch_WidgetsLabel, with the
+    /// same order of checks: cheap thread-safe rejections first, main-thread check
+    /// only for Arabic text. The finalizer restores the original text afterwards,
+    /// because a GUIContent may be shared and must not keep the wrapped version.
     /// </summary>
     [HarmonyPatch(typeof(Widgets), nameof(Widgets.Label), new[] { typeof(Rect), typeof(GUIContent) })]
     [HarmonyPriority(Priority.Last)]
     public static class Patch_WidgetsLabelGUIContent
     {
-        // __state holds the original text if we changed it, otherwise null.
+        // __state holds the original text when it was replaced, otherwise null.
         public static void Prefix(ref Rect rect, GUIContent content, out string __state)
         {
             __state = null;
@@ -34,7 +34,7 @@ namespace ArabicSupport.Patches
 
             try
             {
-                // Text.WordWrap off = the game wants one line (see Patch_WidgetsLabel).
+                // With Text.WordWrap off the game expects one line (see Patch_WidgetsLabel).
                 string processed = FullPipeline.ProcessKnownArabic(originalText, Text.WordWrap ? rect.width : 0f, Text.Font);
 
                 if (processed != null && processed != originalText)

@@ -1,21 +1,16 @@
 namespace ArabicSupport.Utils
 {
     /// <summary>
-    /// Detects whether a string contains Arabic (or related RTL) characters.
+    /// Detects whether a string contains Arabic (or other right-to-left) characters.
     ///
-    /// This runs on every Widgets.Label and Text.CalcHeight call in the whole
-    /// game - thousands of times per frame - so it is kept as cheap as
-    /// possible: a plain scan with no cache, no lock and no allocation.
+    /// This runs on every Widgets.Label and Text.CalcHeight call in the game, often
+    /// thousands of times per frame, so it is a plain scan with no cache, no lock and
+    /// no allocation. Ordinary text is rejected with one comparison per character and
+    /// Arabic text is accepted at its first Arabic character, which is as cheap as a
+    /// cache lookup. A cache would also have to remember every string instance, and
+    /// many labels are rebuilt as new strings every frame.
     ///
-    /// Why there is no cache: ordinary text (Latin letters, digits,
-    /// punctuation) is rejected with a single comparison per character, and
-    /// Arabic text is accepted at its first Arabic character. That is about
-    /// as cheap as any cache lookup, and it avoids the memory and
-    /// garbage-collector cost of remembering every string instance the game
-    /// creates (many labels are rebuilt as brand-new strings every frame,
-    /// which made the old two-level cache miss and grow constantly).
-    ///
-    /// Thread-safe, because it touches no shared state.
+    /// Thread-safe, because it holds no shared state.
     /// </summary>
     public static class ArabicDetector
     {
@@ -29,7 +24,7 @@ namespace ArabicSupport.Utils
                 char c = text[i];
 
                 // Every range below starts at U+0590, so ordinary characters
-                // are rejected right here with one comparison.
+                // are rejected here with a single comparison.
                 if (c < '\u0590')
                     continue;
 
@@ -44,14 +39,6 @@ namespace ArabicSupport.Utils
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// Kept so any existing caller still compiles. There are no caches
-        /// left to clear.
-        /// </summary>
-        public static void ClearCaches()
-        {
         }
     }
 }

@@ -6,21 +6,18 @@
       dotnet build -c Release     RimWorld 1.5 / 1.6 (Unity)   -> ..\1.6\Assemblies\ArabicSupport.dll
       dotnet build -c Release17   RimWorld 1.7 (Waylith)       -> ..\1.7\Assemblies\ArabicSupport.dll
 
-    RimWorld 1.7 has no Unity: its fonts are loaded through the new engine
-    (Source\RW17). The Arabic typing engine (Source\TextInput, the shaping and
-    ordering code) is part of both builds; only the Harmony patches that hook
-    the text fields differ: Source\Patches\Patch_TextInput.cs for 1.5 / 1.6,
-    Source\RW17\Patch_TextInput.RW17.cs for 1.7 (it treats the game's text
-    editor object as optional). Which folder the game
-    loads for which version is decided by LoadFolders.xml in the mod's root.
+    RimWorld 1.7 does not run on Unity, so its fonts are loaded through the new engine
+    (Source\RW17). The text engine (Source\TextInput: shaping, bidi and typing support) is shared
+    by both builds. Only the Harmony patch for text fields differs:
+    Source\Patches\Patch_TextInput.cs for 1.5 / 1.6 and Source\RW17\Patch_TextInput.RW17.cs for
+    1.7 (which treats the game's text editor object as optional). LoadFolders.xml in the mod's
+    root selects the folder the game loads for each version.
 
-    1.5 / 1.6 compile as net472 against the 1.6 reference assemblies and
-    Harmony 2.4. 1.7 compiles as net10.0 against the 1.7 reference package
-    (Krafs.Rimworld.Ref 1.7, still a prerelease) and Harmony 3, as the RimWorld
-    wiki's "RimWorld 1.7 Mod Updates" page asks for. Anything that only exists
-    in 1.7 is still reached by reflection (Source\RW17\WaylithFonts.cs).
-    Restore and build the 1.7 configuration in one command (dotnet build -c
-    Release17): its packages and target framework differ from the others.
+    1.5 / 1.6 compile as net472 against the 1.6 reference assemblies and Harmony 2.4.
+    1.7 compiles as net10.0 against the 1.7 reference package (Krafs.Rimworld.Ref 1.7) and
+    Harmony 3. Members that exist only in 1.7 are reached by reflection
+    (Source\RW17\WaylithFonts.cs). The 1.7 configuration uses different packages and a different
+    target framework, so restore and build it in a single command (dotnet build -c Release17).
   -->
 
   <PropertyGroup>
@@ -42,13 +39,13 @@
     <OutputPath>..\1.7\Assemblies\</OutputPath>
   </PropertyGroup>
 
-  <!-- 1.7: the Unity font loader and the Unity text-field patch are left out; Source\RW17 replaces both. -->
+  <!-- 1.7: the Unity font loader and the Unity text-field patch are excluded; Source\RW17 replaces both. -->
   <ItemGroup Condition="'$(Configuration)' == 'Release17'">
     <Compile Remove="Fonts\FontManager.cs" />
     <Compile Remove="Patches\Patch_TextInput.cs" />
   </ItemGroup>
 
-  <!-- 1.5 / 1.6: the 1.7-only files are not part of the build. -->
+  <!-- 1.5 / 1.6: the 1.7-specific files are excluded. -->
   <ItemGroup Condition="'$(Configuration)' != 'Release17'">
     <Compile Remove="RW17\**" />
   </ItemGroup>
@@ -59,7 +56,7 @@
     <PackageReference Include="Lib.Harmony" Version="2.4.*" ExcludeAssets="runtime" />
   </ItemGroup>
 
-  <!-- "-*" lets the floating version pick a prerelease: both of these are prereleases at the time of writing. -->
+  <!-- The floating versions resolve to the latest matching package; the "-*" suffix also allows prerelease versions. -->
   <ItemGroup Condition="'$(Configuration)' == 'Release17'">
     <PackageReference Include="Krafs.Rimworld.Ref" Version="1.7.*-*" />
     <PackageReference Include="Lib.Harmony" Version="3.*-*" ExcludeAssets="runtime" />

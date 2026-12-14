@@ -6,17 +6,16 @@ using Verse;
 namespace ArabicSupport.Patches
 {
     /// <summary>
-    /// Gives FontManager a safe moment to swap fonts: the start of every
-    /// Root.OnGUI, on the main thread and inside OnGUI, before anything is
-    /// drawn that frame. When nothing is pending this is one bool check plus
-    /// one reference compare.
+    /// Gives FontManager a safe moment to swap fonts: the start of every Root.OnGUI,
+    /// on the main thread, before anything is drawn that frame. When no change is
+    /// pending the cost is one bool check and one reference comparison.
     /// </summary>
     [HarmonyPatch(typeof(Root), "OnGUI")]
     public static class Patch_RootOnGUI
     {
 #if RW17
-        // RimWorld 1.7: if this game version has no Root.OnGUI, skip the patch
-        // quietly - Patch_TextStartOfOnGUI is the other way in.
+        // RimWorld 1.7: skip this patch silently when Root.OnGUI does not exist;
+        // Patch_TextStartOfOnGUI provides the same hook.
         public static bool Prepare()
         {
             try

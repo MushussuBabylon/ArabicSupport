@@ -6,28 +6,21 @@ using Verse;
 namespace ArabicSupport.Caching
 {
     /// <summary>
-    /// Cache of already-wrapped text, in two levels.
+    /// Two-level cache of wrapped text.
     ///
-    /// Level 1 (fast path): a small fixed-size table looked up by the exact
-    /// string instance, width and font. It serves the overwhelming majority
-    /// of calls - the same widget redrawing the same text at the same width,
-    /// many times per frame. A hit is a few array reads: no lock, no memory
-    /// allocation, nothing for the garbage collector to track.
+    /// Level 1 (fast path): a fixed-size table indexed by a cheap hash of the string,
+    /// width and font, and trusted only when it holds the exact same string instance.
+    /// It serves most calls, where the same widget redraws the same text at the same
+    /// width many times per frame. A hit is a few array reads with no allocation and
+    /// nothing for the garbage collector to track.
     ///
-    /// Level 2 (slow path): a generational cache keyed by text CONTENT. It
-    /// catches text that is rebuilt into a new string instance every frame
-    /// (formatted / interpolated labels), and refills level 1 when it hits.
+    /// Level 2 (slow path): a generational cache keyed by text content. It catches text
+    /// that is rebuilt as a new string instance every frame (formatted labels) and
+    /// refills level 1 on a hit.
     ///
-    /// The previous version used a ConditionalWeakTable for level 1. That
-    /// makes the garbage collector track every string instance it ever saw,
-    /// which is expensive for text rebuilt every frame (one new tracked
-    /// entry and one new object per label, per frame).
-    ///
-    /// MAIN THREAD ONLY. Level 1 is a plain array and is not safe against
-    /// concurrent use. Every path into this class already passes a
-    /// UnityData.IsInMainThread check (the three Harmony patches and
-    /// FullPipeline.Process) - do not call it from a new place without the
-    /// same guard.
+    /// Main thread only. Level 1 is a plain array and is not safe for concurrent use.
+    /// Every path into this class passes a UnityData.IsInMainThread check (the Harmony
+    /// patches and FullPipeline.Process); any new call site needs the same guard.
     /// </summary>
     public static class ProcessedTextCache
     {
@@ -37,9 +30,8 @@ namespace ArabicSupport.Caching
             public int Width;
             public GameFont Font;
 
-            // IEquatable<CacheKey> matters here: without it, Dictionary
-            // falls back to a boxing comparer and boxes this struct on
-            // every TryGetValue/Remove/index-set.
+            // Implementing IEquatable<CacheKey> keeps Dictionary from boxing this
+            // struct on every lookup and insert.
             public bool Equals(CacheKey other)
             {
                 return Text == other.Text && Width == other.Width && Font == other.Font;
@@ -69,7 +61,8 @@ namespace ArabicSupport.Caching
             new GenerationalCache<CacheKey, string>(MaxCacheEntries);
 
 
-        // DO NOT CHANGE - 4px bucketing is load-bearing for correct wrapping.
+        // Cache keys use the width rounded to a 4 px bucket, so labels whose widths
+        // differ by a pixel or two share one entry.
         private const int WidthBucketPx = 4;
 
         private static int BucketWidth(float width)
@@ -77,7 +70,7 @@ namespace ArabicSupport.Caching
             return Mathf.RoundToInt(width / WidthBucketPx) * WidthBucketPx;
         }
 
-        // ---- Level 1: fast table, looked up by exact string instance ----
+        // ---- Level 1: fast table, matched by string instance ----
 
         private struct FastSlot
         {
@@ -87,17 +80,16 @@ namespace ArabicSupport.Caching
             public GameFont Font;
         }
 
-        // Must be a power of two (the index is masked, not divided).
+        // Must be a power of two: the index is masked, not divided.
         private const int FastSlotCount = 4096;
         private const int FastSlotMask = FastSlotCount - 1;
 
         private static readonly FastSlot[] fastSlots = new FastSlot[FastSlotCount];
 
-        // Cheap, allocation-free slot choice from the string's length, four
-        // sample characters, the bucketed width and the font. Two different
-        // strings can land in the same slot; that only costs a level-2
-        // lookup, because a slot is only trusted when it holds the exact
-        // same string instance - a collision can never return wrong text.
+        // Allocation-free slot choice from the string's length, four sample characters,
+        // the bucketed width and the font. Different strings can share a slot; that only
+        // costs a level-2 lookup, because a slot is used only when it holds the same
+        // string instance, so a collision can never return the wrong text.
         private static int FastIndex(string text, int bucketedWidth, GameFont font)
         {
             int len = text.Length; // callers guarantee len >= 1
@@ -134,9 +126,8 @@ namespace ArabicSupport.Caching
             int bucketedWidth = BucketWidth(width);
             int slotIndex = FastIndex(originalText, bucketedWidth, font);
 
-            // Level 1. The reference comparison is the whole point: the same
-            // widget redrawing the same string instance is by far the most
-            // common case.
+            // Level 1: a reference comparison, since the same widget redrawing the same
+            // string instance is the most common case.
             FastSlot slot = fastSlots[slotIndex];
             if ((object)slot.Original == (object)originalText &&
                 slot.Width == bucketedWidth &&

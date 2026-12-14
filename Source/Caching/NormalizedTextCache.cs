@@ -4,15 +4,15 @@ using ArabicSupport.Utils;
 namespace ArabicSupport.Caching
 {
     /// <summary>
-    /// Remembers the shaped, ordered form of a string, so a label measured
-    /// with Text.CalcSize does not shape the same text again on every frame.
+    /// Caches the shaped, ordered form of a string so that text measured with
+    /// Text.CalcSize is not shaped again every frame.
     ///
-    /// Keyed by content: the game rebuilds formatted strings every frame, so a
-    /// cache keyed by instance would never hit. A string that needs no work is
-    /// stored as itself, which makes the common case (the translation's
-    /// already-visual text) one dictionary lookup and no allocation.
+    /// Entries are keyed by content, because the game rebuilds formatted strings every
+    /// frame and an instance-keyed cache would never hit. A string that needs no work is
+    /// stored as itself, so the common case (text that is already in visual order) costs
+    /// one dictionary lookup and no allocation.
     ///
-    /// MAIN THREAD ONLY, like every other cache in this mod.
+    /// Main thread only, like every cache in this mod.
     /// </summary>
     internal static class NormalizedTextCache
     {

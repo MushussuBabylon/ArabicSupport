@@ -9,18 +9,17 @@ using Verse;
 namespace ArabicSupport.Utils
 {
     /// <summary>
-    /// Empties the text measurements the game keeps for itself.
+    /// Clears the text measurements that the game caches for itself.
     ///
-    /// RimWorld remembers how big a label was the last time it measured it: the height of
-    /// recently drawn labels, the widths of strings, the label sizes of the colonist bar and
-    /// of the work tab's column headers, and the widths of the buttons in the bottom bar. Those
-    /// numbers were measured with the old font, or before this mod changed what Text.CalcSize
-    /// and Text.CalcHeight answer for Arabic, so layouts built from them keep the old sizes:
-    /// labels too narrow, boxes too short, buttons that shorten a caption that would have fitted.
-    /// Everything here is looked up by name and skipped when this version of the game does not
-    /// have it, so one missing member cannot stop the others.
+    /// RimWorld remembers the size of recently measured labels: label heights, string
+    /// widths, the colonist bar's label sizes, the Work tab's column-header sizes and the
+    /// widths of the bottom-bar buttons. After a font or wrapping change those values are
+    /// stale, and layouts built from them keep the old sizes (labels too narrow, boxes too
+    /// short, captions shortened unnecessarily). Every member is resolved by name and
+    /// skipped when the installed game version does not have it, so one missing member
+    /// does not stop the others.
     ///
-    /// MAIN THREAD ONLY.
+    /// Main thread only.
     /// </summary>
     internal static class GameTextCaches
     {
@@ -44,10 +43,11 @@ namespace ArabicSupport.Utils
                 method.Invoke(null, null);
         }
 
-        // Find.ColonistBar.drawer.ClearLabelCache(), while a game is running.
+        // Calls Find.ColonistBar.drawer.ClearLabelCache() while a game is running.
         private static void ResetColonistBar()
         {
-            // Only while a game is running (looked up by name: the enum is not needed to compile).
+            // Only while a game is running (ProgramState is read by name so the enum is not
+            // needed at compile time).
             PropertyInfo state = typeof(Current).GetProperty("ProgramState", BindingFlags.Public | BindingFlags.Static);
             object current = state == null ? null : state.GetValue(null, null);
             if (current == null || current.ToString() != "Playing")
@@ -70,7 +70,7 @@ namespace ArabicSupport.Utils
                 clear.Invoke(drawer, null);
         }
 
-        // PawnColumnWorker_WorkPriority remembers the size of its headers (cachedWorkLabelSize).
+        // PawnColumnWorker_WorkPriority caches the size of its headers (cachedWorkLabelSize).
         private static void ResetWorkHeaders()
         {
             Type defType = AccessTools.TypeByName("RimWorld.PawnColumnDef");
@@ -90,7 +90,7 @@ namespace ArabicSupport.Utils
             }
         }
 
-        // MainButtonDef keeps the width of its caption and a shortened caption chosen from it.
+        // MainButtonDef caches the width of its caption and the shortened caption derived from it.
         private static void ResetMainButtons()
         {
             Type defType = AccessTools.TypeByName("RimWorld.MainButtonDef");
@@ -130,7 +130,7 @@ namespace ArabicSupport.Utils
             }
         }
 
-        // One step failing (a member that this version of the game does not have) must not stop the rest.
+        // A failing step (for example a member missing in this game version) must not stop the others.
         private static void Step(string name, Action action)
         {
             try

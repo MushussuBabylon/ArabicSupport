@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Tests for the text engine. These run on plain .NET, without RimWorld or
-    Unity: everything under test here is pure string code.
+    Tests for the text engine. They run on plain .NET without RimWorld or Unity, because
+    the code under test (bidi, shaping, display normalization) only works on strings.
 
       dotnet run            run the test suite
-      dotnet run compare    read strings from stdin, print the visual order
-                            of each (used to check the engine against a
-                            reference implementation)
+      dotnet run compare    read strings from standard input and print the visual order of
+                            each (for comparison with a reference implementation)
   -->
 
   <PropertyGroup>

@@ -36,11 +36,11 @@ jobs:
         run: dotnet build Source/ArabicSupport.csproj -c Release --no-restore
 
       # RimWorld 1.7 (Waylith engine)  ->  1.7/Assemblies/ArabicSupport.dll
-      # 1.7 is net10.0 against the 1.7 reference package and Harmony 3 (see the comment in Source/ArabicSupport.csproj),
-      # so it does its own restore here: no --no-restore. The 1.7 setup is new and has never been compiled outside this
-      # workflow. If it has an error (a compiler error or a package that cannot be restored), the run still builds and
-      # uploads everything else (the 1.5 / 1.6 DLL, the checks, the mod folder) and only then ends red
-      # ("Fail the run if the 1.7 build failed" below), so a 1.7 problem never blocks the 1.5 / 1.6 build.
+      # 1.7 targets net10.0 with the 1.7 reference package and Harmony 3 (see the comment in Source/ArabicSupport.csproj),
+      # so it restores its own packages here instead of using --no-restore. The step uses continue-on-error: if the 1.7
+      # build fails (a compiler error or a package that cannot be restored), the run still builds and uploads everything
+      # else (the 1.5 / 1.6 DLL, the checks, the mod folder) and only then fails, in the final step
+      # ("Fail the run if the 1.7 build failed"), so a 1.7 problem never blocks the 1.5 / 1.6 build.
       - name: Build for RimWorld 1.7
         id: build17
         continue-on-error: true

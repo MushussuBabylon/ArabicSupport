@@ -7,9 +7,10 @@ using ArabicSupport.TextInput;
 namespace ArabicSupport.Tests
 {
     /// <summary>
-    /// The test suite for the text engine. No test framework: a few dozen
-    /// checks run in a second, and every failure prints what was expected and
-    /// what came out.
+    /// Test suite for the text engine (bidi reordering, shaping, display normalization and the
+    /// repair of dashes, colons and brackets). It uses no test framework: each check compares an
+    /// actual string with the expected one, and a failure prints both. The process exit code is
+    /// non-zero when any check fails. Run with "compare" to reorder lines read from standard input.
     /// </summary>
     internal static class Program
     {
@@ -31,6 +32,7 @@ namespace ArabicSupport.Tests
             ReorderInvariantTests();
             ShapingTests();
             RoundTripTests();
+            PersianTests();
             TextWorldTests();
             NormalizeTests();
             RuntimeAffixTests();
@@ -48,7 +50,7 @@ namespace ArabicSupport.Tests
             return failures == 0 ? 0 : 1;
         }
 
-        // ------------------------------------------------------------------
+        // ---- Paragraph direction, reordering, shaping and normalization ----
 
         private static void ParagraphDirectionTests()
         {
@@ -69,9 +71,8 @@ namespace ArabicSupport.Tests
         {
             Section("reordering");
 
-            // Expected strings come from an independent implementation of the
-            // same standard (python-bidi); they are what a right-to-left
-            // reader sees, left to right on screen.
+            // The expected strings come from an independent implementation of the same standard
+            // (python-bidi). Each one is the visual order, as displayed from left to right.
             Visual("ملاعلاب ابحرم", "مرحبا بالعالم");
             Visual("Hello world", "Hello world");
             Visual("ملاع 123 ابحرم", "مرحبا 123 عالم");
@@ -132,8 +133,8 @@ namespace ArabicSupport.Tests
             Shaped("\uFEFB", "لا");
             Shaped("\uFE8D", "ا");
 
-            // A mark stays after its letter, which is where the harakat
-            // mapper expects it once the line is in visual order.
+            // A mark stays after its letter, which is where the harakat mapper
+            // expects it once the line is in visual order.
             string withMark = "مَ";
             string shaped = ArabicShaper.Shape(withMark, out _);
             Check("mark kept", shaped, "\uFEE1\u064E");
@@ -177,6 +178,78 @@ namespace ArabicSupport.Tests
             }
         }
 
+        private static void PersianTests()
+        {
+            Section("Persian letters");
+
+            // Each Persian letter has its own isolated form.
+            Shaped("\uFB56", "\u067E");   // peh
+            Shaped("\uFB7A", "\u0686");   // tcheh
+            Shaped("\uFB8A", "\u0698");   // jeh
+            Shaped("\uFB8E", "\u06A9");   // keheh
+            Shaped("\uFB92", "\u06AF");   // gaf
+            Shaped("\uFBFC", "\u06CC");   // farsi yeh
+
+            // Words: joined forms in logical order (checked against an independent reshaper).
+            Shaped("\uFB58\uFEAE\uFB7C\uFEE2", "\u067E\u0631\u0686\u0645");   // parcham, flag
+            Shaped("\uFB94\uFEB0\uFE8D\uFEAD\uFEB5", "\u06AF\u0632\u0627\u0631\u0634");   // gozaresh, report
+            Shaped("\uFB8A\uFE8D\uFEDF\uFEEA", "\u0698\u0627\u0644\u0647");   // zhaleh, a name
+            Shaped("\uFB7C\uFE8E\uFBFC", "\u0686\u0627\u06CC");   // chay, tea
+            Shaped("\uFB90\uFE98\uFE8E\uFE91\uFEA8\uFE8E\uFEE7\uFEEA", "\u06A9\u062A\u0627\u0628\u062E\u0627\u0646\u0647");   // ketabkhaneh, library
+            Shaped("\uFE8D\uFBFE\uFEAE\uFE8D\uFEE7\uFBFD", "\u0627\u06CC\u0631\u0627\u0646\u06CC");   // irani, Iranian
+            Shaped("\uFEAF\uFEE7\uFEAA\uFB94\uFBFD", "\u0632\u0646\u062F\u06AF\u06CC");   // zendegi, life
+            Shaped("\uFEE3\uFBFD\u200C\uFEA7\uFEEE\uFE8D\uFEEB\uFEE2", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645");   // mikhaham, "I want": the non-joiner keeps the yeh from joining the khah
+
+            // jeh joins only to the letter before it, so the next letter starts a new form.
+            Shaped("\uFE8D\uFB8A\uFEA9\uFEEB\uFE8E", "\u0627\u0698\u062F\u0647\u0627");   // izhdaha, dragon
+
+            // Persian letters are accepted as typed letters and take part in typing.
+            foreach (char c in new[] { '\u067E', '\u0686', '\u0698', '\u06A9', '\u06AF', '\u06CC' })
+                Check("shapeable " + (int)c, ArabicShaper.IsShapeableBase(c), true);
+            Check("isolated form of farsi yeh", ArabicShaper.TryGetIsolated('\u06CC', out char isolatedYeh) ? isolatedYeh : '?', '\uFBFC');
+
+            // Shaping can be undone, and a text survives the trip to visual order and back.
+            string[] corpus =
+            {
+                "\u067E\u0631\u0686\u0645",
+                "\u06AF\u0632\u0627\u0631\u0634",
+                "\u0698\u0627\u0644\u0647",
+                "\u0686\u0627\u06CC",
+                "\u06A9\u062A\u0627\u0628\u062E\u0627\u0646\u0647",
+                "\u0627\u06CC\u0631\u0627\u0646\u06CC",
+                "\u0632\u0646\u062F\u06AF\u06CC",
+                "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+                "\u067E\u0631\u0686\u0645 \u0627\u06CC\u0631\u0627\u0646",
+                "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u06AF\u0632\u0627\u0631\u0634 \u0628\u0646\u0648\u06CC\u0633\u0645",
+                "\u0686\u0627\u06CC \u0648 \u06A9\u062A\u0627\u0628\u200C\u062E\u0627\u0646\u0647",
+                "\u06AF\u0644 \u0648 \u0686\u0627\u06CC 12",
+                "abc \u0632\u0646\u062F\u06AF\u06CC def",
+                "\u0633\u0644\u0627\u0645 \u06A9\u062A\u0627\u0628 \u0643\u062A\u0627\u0628",
+            };
+
+            foreach (string text in corpus)
+            {
+                Check("unshape(shape) " + text, ArabicShaper.UnshapeAll(ArabicShaper.Shape(text, out _)), text);
+
+                string visual = ArabicText.ToVisual(text, out _);
+                Check("round trip " + text, ArabicText.ToLogical(visual), text);
+                Check("order consistent " + text, ArabicText.IsOrderConsistent(visual), true);
+            }
+
+            // Logical Persian text is shaped and reversed for drawing, like Arabic.
+            CheckNormalized("normalize persian", "\u067E\u0631\u0686\u0645", "\uFEE2\uFB7C\uFEAE\uFB58", true);   // parcham, flag
+            CheckNormalized("normalize persian", "\u06A9\u062A\u0627\u0628\u062E\u0627\u0646\u0647", "\uFEEA\uFEE7\uFE8E\uFEA8\uFE91\uFE8E\uFE98\uFB90", true);   // ketabkhaneh, library
+            CheckNormalized("normalize persian", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645", "\uFEE2\uFEEB\uFE8D\uFEEE\uFEA7\u200C\uFBFD\uFEE3", true);   // mikhaham, "I want"
+            CheckNormalized("normalize persian sentence", "\u067E\u0631\u0686\u0645 \u0627\u06CC\u0631\u0627\u0646", "\uFEE5\uFE8D\uFEAE\uFBFE\uFE8D \uFEE2\uFB7C\uFEAE\uFB58", true);
+
+            // Search treats the Persian kaf and yeh as the Arabic ones, and ignores the non-joiner.
+            Check("search match", ArabicSearch.Matches(Visual("\u0643\u062A\u0627\u0628"), Visual("\u06A9\u062A\u0627\u0628")), true);
+            Check("search match", ArabicSearch.Matches(Visual("\u06A9\u062A\u0627\u0628"), Visual("\u0643\u062A\u0627\u0628")), true);
+            Check("search match", ArabicSearch.Matches(Visual("\u0627\u064A\u0631\u0627\u0646"), Visual("\u0627\u06CC\u0631\u0627\u0646\u06CC")), true);
+            Check("search match", ArabicSearch.Matches(Visual("\u0645\u06CC\u062E\u0648\u0627\u0647\u0645"), Visual("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645")), true);
+            Check("search keeps peh and beh apart", ArabicSearch.Matches(Visual("\u0628\u0631\u0686\u0645"), Visual("\u067E\u0631\u0686\u0645")), false);
+        }
+
         private static void TextWorldTests()
         {
             Section("text worlds");
@@ -198,8 +271,8 @@ namespace ArabicSupport.Tests
         {
             Section("normalizing text for drawing");
 
-            // A logical word comes out shaped and in visual order, so the
-            // letters join and the line reads right to left.
+            // A logical word comes out shaped and in visual order, so the letters join
+            // and the line reads right to left.
             CheckNormalized("normalize logical", "\u0645\u0631\u062D\u0628\u0627",
                 "\uFE8E\uFE92\uFEA3\uFEAE\uFEE3", true);
 
@@ -207,14 +280,13 @@ namespace ArabicSupport.Tests
             CheckNormalized("normalize with digits", "\u0645\u0631\u062D\u0628\u0627 123 \u0639\u0627\u0644\u0645",
                 "\uFEE2\uFEDF\uFE8E\uFECB 123 \uFE8E\uFE92\uFEA3\uFEAE\uFEE3", true);
 
-            // A sentence that starts with English runs left to right as a
-            // whole; only its Arabic run is turned around.
+            // A sentence that starts with English runs left to right as a whole;
+            // only its Arabic run is reversed.
             CheckNormalized("normalize English first", "abc \u0645\u0631\u062D\u0628\u0627 def",
                 "abc \uFE8E\uFE92\uFEA3\uFEAE\uFEE3 def", false);
 
-            // Visual text is left exactly as the translation stored it: it was
-            // shaped and ordered before it reached the game, and doing it
-            // again would reverse it a second time.
+            // Visual text is left exactly as stored: it was shaped and ordered before it
+            // reached the game, and processing it again would reverse it a second time.
             string visual = "\uFEE3\uFEAE\uFEA3\uFE92\uFE8E";
             CheckNormalized("visual text untouched", visual, visual, true);
 
@@ -225,8 +297,8 @@ namespace ArabicSupport.Tests
                 Check("normalize is idempotent " + text, Normalize(once, out _), once);
             }
 
-            // No plain Arabic letter survives normalization: every one of them
-            // became a joined form the font can draw.
+            // No base Arabic letter survives normalization: each one becomes a joined
+            // presentation form.
             foreach (string text in new[] { "\u0645\u0631\u062D\u0628\u0627", "\u0644\u0627 \u0625\u0644\u0647 \u0625\u0644\u0627 \u0627\u0644\u0644\u0647", "\u0645\u0631\u062D\u0628\u0627 123 \u0639\u0627\u0644\u0645" })
             {
                 string normalized = Normalize(text, out _);
@@ -236,8 +308,8 @@ namespace ArabicSupport.Tests
                 Check("no base letters left " + text, anyBaseLetter, false);
             }
 
-            // Mixed text keeps the layout its producer chose and only joins the
-            // loose letters, so the visual half stays where it was.
+            // Mixed text keeps its existing layout and only the unshaped letters are joined,
+            // so the visual part stays where it was.
             string mixed = "\u0645\u0631\u062D\u0628\u0627 abc " + visual;
             string mixedOut = Normalize(mixed, out bool mixedRtl);
             Check("mixed keeps its tail", mixedOut.EndsWith(" abc " + visual, StringComparison.Ordinal), true);
@@ -246,16 +318,14 @@ namespace ArabicSupport.Tests
             CheckNormalized("normalize empty", "", "", false);
             CheckNormalized("normalize English", "Hello world", "Hello world", false);
 
-            // Every line of a multi-line string is normalized separately, and
-            // the line breaks stay where they were.
+            // Each line of a multi-line string is normalized separately and the line breaks
+            // are preserved.
             Check("normalize lines", DisplayText.NormalizeLines("\u0645\u0631\u062D\u0628\u0627\n\u0639\u0627\u0644\u0645"),
                 "\uFE8E\uFE92\uFEA3\uFEAE\uFEE3\n\uFEE2\uFEDF\uFE8E\uFECB");
             Check("normalize single line", DisplayText.NormalizeLines("Hello"), "Hello");
         }
 
-        // ------------------------------------------------------------------
-        //  Dashes and colons the game glues onto a translated phrase
-        // ------------------------------------------------------------------
+        // ---- Dashes and colons that the game appends to a translated phrase ----
 
         private static string Visual(string logical)
         {
@@ -266,38 +336,38 @@ namespace ArabicSupport.Tests
         {
             Section("dashes and colons added at run time");
 
-            // The words of the scenario screen: silver, packaged survival meal, "start with".
+            // Phrases from the scenario screen: "silver", "packaged survival meal", "start with".
             string silver = Visual("\u0641\u0636\u0629");
             string meal = Visual("\u0648\u062C\u0628\u0629 \u0646\u062C\u0627\u0629 \u0645\u063A\u0644\u0641\u0629");
             string startWith = Visual("\u0627\u0644\u0628\u062F\u0621 \u0645\u0639");
 
-            // "- phrase x800": the dash goes to the right edge, the amount to the left end.
+            // "- phrase x800": the dash moves to the right edge and the amount to the left end.
             CheckAffix("dash and amount", "- " + silver + " x800", "x800 " + silver + " -");
             CheckAffix("dash and amount, long phrase", "- " + meal + " x50", "x50 " + meal + " -");
             CheckAffix("dash, no amount", "- " + silver, silver + " -");
             CheckAffix("dash, indent", "  - " + silver + " x3", "x3 " + silver + " -  ");
 
-            // The amount is only moved for a list entry; the rest of the line is not touched.
+            // The amount is moved only for a list entry; the rest of the line is unchanged.
             CheckAffix("amount without a dash stays", silver + " x800", silver + " x800");
 
-            // "phrase:": the colon goes to the left end.
+            // "phrase:": the colon moves to the left end.
             CheckAffix("closing colon", startWith + ":", ":" + startWith);
             CheckAffix("closing colon, trailing blank", startWith + ": ", ":" + startWith);
             CheckAffix("dash and colon", "- " + startWith + ":", ":" + startWith + " -");
 
-            // The game's own scenario lines have no blank after the dash: "-Silver x800".
+            // The game's scenario lines have no space after the dash: "-Silver x800".
             CheckAffix("dash without a blank, with amount", "-" + silver + " x800", "x800 " + silver + "-");
             CheckAffix("dash without a blank, long phrase", "-" + meal + " x50", "x50 " + meal + "-");
             CheckAffix("dash without a blank, alone", "-" + silver, silver + "-");
 
-            // A heading wrapped in a colour tag: the colon is inside the tags, which stay around it.
+            // A heading wrapped in a colour tag: the colon moves inside the tags, which stay around it.
             string open = "\uE000";
             string close = "\uE001";
             CheckAffix("tagged heading", open + startWith + ":" + close, open + ":" + startWith + close);
             CheckAffix("tagged heading with a dash", open + "- " + startWith + ":" + close, open + ":" + startWith + " -" + close);
             CheckAffix("tag between phrase and colon", open + startWith + close + ":", open + ":" + startWith + close);
 
-            // "phrase: value": the value goes to the left end, the colon stays beside the phrase.
+            // "phrase: value": the value moves to the left end and the colon stays beside the phrase.
             string movement = Visual("\u0635\u0639\u0648\u0628\u0629 \u0627\u0644\u062D\u0631\u0643\u0629");
             string baseliner = Visual("\u0627\u0644\u0628\u0634\u0631\u064A \u0627\u0644\u0623\u0633\u0627\u0633\u064A");
             CheckAffix("label and value", movement + ": 1", "1 :" + movement);
@@ -305,14 +375,14 @@ namespace ArabicSupport.Tests
             CheckAffix("dash, label and value", "- " + baseliner + ": 82%", "82% :" + baseliner + " -");
             CheckAffix("tagged value stays", movement + ": " + open + "+30" + close, movement + ": " + open + "+30" + close);
 
-            // "phrase (extra)": a plain bracket group goes to the left end.
+            // "phrase (extra)": a plain bracket group moves to the left end.
             string clear = Visual("\u0645\u0636\u0627\u0621");
             CheckAffix("bracket group", clear + " (69%)", "(69%) " + clear);
             CheckAffix("bracket group with Arabic stays", clear + " (" + silver + ")", clear + " (" + silver + ")");
             CheckAffix("bracket group alone stays", "(69%)", "(69%)");
             CheckAffix("bracket group first stays", "(69%) " + clear, "(69%) " + clear);
 
-            // Strings that are already right are not touched.
+            // Strings that are already in the right order are not changed.
             CheckAffix("full stop at the left stays", "." + silver, "." + silver);
             CheckAffix("colon at the left stays", ":" + startWith, ":" + startWith);
             CheckAffix("value and colon already ordered stays", "82% :" + silver, "82% :" + silver);
@@ -325,7 +395,7 @@ namespace ArabicSupport.Tests
             CheckAffix("short text stays", "-", "-");
             CheckAffix("empty stays", "", "");
 
-            // Applying it twice changes nothing more than applying it once.
+            // Applying the repair twice gives the same result as applying it once.
             foreach (string text in new[]
             {
                 "- " + silver + " x800", "- " + meal + " x50", startWith + ":", "- " + startWith + ":",
@@ -338,21 +408,21 @@ namespace ArabicSupport.Tests
                 Check("affix repair is idempotent " + text, DisplayText.MirrorRuntimeAffixes(once), once);
             }
 
-            // It goes through Normalize for visual text, as the drawing code calls it.
+            // The repair is applied through Normalize for visual text, as the drawing code calls it.
             string normalized = Normalize("- " + silver + " x800", out bool rtl);
             Check("normalize moves the dash", normalized, "x800 " + silver + " -");
             Check("normalize keeps the direction", rtl, true);
             Check("normalize moves the colon", Normalize(startWith + ":", out _), ":" + startWith);
 
-            // The switch of the settings window turns it off.
+            // The settings option turns the repair off.
             DisplayText.MirrorAffixesEnabled = false;
             Check("switched off: dash stays", Normalize("- " + silver + " x800", out _), "- " + silver + " x800");
             Check("switched off: colon stays", Normalize(startWith + ":", out _), startWith + ":");
             DisplayText.MirrorAffixesEnabled = true;
 
-            // The check that matters: the same line stored in reading order goes through the
-            // bidirectional algorithm instead, and must come out exactly as the visual line
-            // does after the repair. Two different roads, one picture.
+            // Consistency check: the same line stored in reading order goes through the
+            // bidirectional algorithm instead, and must produce exactly the same output as
+            // the visual line after the repair.
             string logicalSilver = "\u0641\u0636\u0629";
             string logicalMeal = "\u0648\u062C\u0628\u0629 \u0646\u062C\u0627\u0629 \u0645\u063A\u0644\u0641\u0629";
             string logicalStart = "\u0627\u0644\u0628\u062F\u0621 \u0645\u0639";
@@ -375,9 +445,7 @@ namespace ArabicSupport.Tests
             }
         }
 
-        // ------------------------------------------------------------------
-        //  Rich-text tags inside the pieces the game glues together
-        // ------------------------------------------------------------------
+        // ---- Rich-text tags inside the pieces the game concatenates ----
 
         // Visual text of a sentence that mixes Arabic and Latin names, laid out right to left.
         private static string VisualRtl(string logical)
@@ -385,7 +453,7 @@ namespace ArabicSupport.Tests
             return UnicodeBidi.Reorder(ArabicShaper.Shape(logical, out _), 1);
         }
 
-        // The game colours a pawn's name: <color=#d09b61>Ruiz</color>.
+        // The game colours a pawn's name, for example <color=#d09b61>Ruiz</color>.
         private static string Gold(string text)
         {
             return "<color=#d09b61>" + text + "</color>";
@@ -396,8 +464,8 @@ namespace ArabicSupport.Tests
             return text.Replace("Ruiz", Gold("Ruiz")).Replace("Flo", Gold("Flo"));
         }
 
-        // A line the way FullPipeline hands it over: tags become markers, the line is normalized
-        // with the marker table, the tags are put back.
+        // Runs a line through the same steps as FullPipeline: tags become markers, the line is
+        // normalized with the marker table, and the tags are restored.
         private static string ThroughPipeline(string line)
         {
             PlaceholderProtector.ProtectedText p = PlaceholderProtector.Protect(line);
@@ -412,8 +480,8 @@ namespace ArabicSupport.Tests
             string cause = Visual("السبب");     // "Cause"
 
             // The health tab's "Cause: Ruiz cut Flo in the left leg." The game colours both names.
-            // Ruiz comes last in the visual string, so the line ends with a closing tag, which is
-            // not a tag that wraps the line: it closes the one opened for the name.
+            // Ruiz comes last in the visual string, so the line ends with a closing tag; it does not
+            // wrap the whole line but closes the tag opened for the name.
             string sentence = VisualRtl("Ruiz شقت Flo في الساق اليسرى.");
             string plainOut = DisplayText.Normalize(cause + ": " + sentence, out _);
             Check("plain line: the phrase goes to the right end", plainOut.EndsWith(" :" + cause, StringComparison.Ordinal), true);
@@ -423,12 +491,12 @@ namespace ArabicSupport.Tests
             Check("coloured value moves like a plain one", taggedOut, ColourNames(plainOut));
             Check("coloured value, repaired twice", ThroughPipeline(taggedOut), taggedOut);
 
-            // The name that comes first in the visual string (an opening tag right after the colon).
+            // A name at the start of the visual string (an opening tag right after the colon).
             string first = VisualRtl("شقت Ruiz");
             Check("name first in the value", ThroughPipeline(cause + ": " + ColourNames(first)),
                 ColourNames(DisplayText.Normalize(cause + ": " + first, out _)));
 
-            // The same line in a label that is not a health tab: no names, nothing changes for the plain case.
+            // The same line without a marker table: the plain case is unchanged.
             Check("plain line is unchanged by the table", ThroughPipeline(cause + ": " + sentence), plainOut);
 
             // Tags that wrap the whole line stay around the result.
@@ -438,18 +506,18 @@ namespace ArabicSupport.Tests
             Check("tag between phrase and colon", ThroughPipeline("<b>" + startWith + "</b>:"),
                 ":<b>" + startWith + "</b>");
 
-            // A tag that opens in the phrase and closes in the value cannot travel with either: untouched.
+            // A tag that opens in the phrase and closes in the value cannot move with either part, so the line is unchanged.
             string straddle = "<b>" + cause + ": x</b> y";
             Check("tag across the colon stays", ThroughPipeline(straddle), straddle);
 
-            // A list entry whose name is last: the dash must not end up inside the colour.
+            // A list entry whose name comes last: the dash must stay outside the colour tag.
             string silver = Visual("فضة");
             Check("dash before a coloured phrase", ThroughPipeline("- " + Gold(silver)), Gold(silver) + " -");
             Check("dash, coloured phrase and amount", ThroughPipeline("- " + Gold(silver) + " x800"), "x800 " + Gold(silver) + " -");
 
-            // Without the marker table nothing is known about the tags, and the line is left as before.
-            string open = "";
-            string close = "";
+            // Without the marker table the tags are unknown, so the line is left unchanged.
+            string open = "\uE000";
+            string close = "\uE001";
             string raw = cause + ": " + open + "Ruiz" + close;
             Check("no table: tagged value stays", DisplayText.MirrorRuntimeAffixes(raw), raw);
         }
@@ -467,8 +535,8 @@ namespace ArabicSupport.Tests
             Section("a colon inside a bracket group");
 
             // The pawn's inspiration line: "Inspired: Recruitment (Expires in: 7.1 days)".
-            // The game builds it in reading order from translated pieces (each one in visual order),
-            // with the colon inside the brackets.
+            // The game builds it in reading order from translated pieces, each in visual order,
+            // with a colon inside the brackets.
             string head = VisualRtl("ملهم: تجنيد ملهم");
             string phrase = VisualRtl("تنتهي صلاحيته في");
             string days = VisualRtl("7.1 أيام");
@@ -478,8 +546,8 @@ namespace ArabicSupport.Tests
             Check("group moves as a whole, colon mirrored inside", ThroughPipeline(game), expected);
             Check("repaired twice", ThroughPipeline(expected), expected);
 
-            // The same sentence typed in logical order and laid out by the bidirectional algorithm
-            // has the same shape: the group at the left end, "value :phrase" inside it.
+            // The same sentence in logical order, laid out by the bidirectional algorithm, has the
+            // same shape: the group at the left end with "value :phrase" inside it.
             string byAlgorithm = VisualRtl("ملهم: تجنيد ملهم (تنتهي صلاحيته في: 7.1 أيام)");
             Check("same as the bidi algorithm for the whole sentence", expected, byAlgorithm);
 
@@ -493,7 +561,7 @@ namespace ArabicSupport.Tests
                 ThroughPipeline(head + " (" + phrase + ": " + name + ")"),
                 "(" + name + " :" + phrase + ") " + head);
 
-            // A group that is not the last thing on the line, or not closed: never split, left as built.
+            // A group that is not last on the line, or is not closed, is never split.
             string unclosed = head + " (" + phrase + ": " + days;
             Check("unclosed group stays", ThroughPipeline(unclosed), unclosed);
 
@@ -503,19 +571,19 @@ namespace ArabicSupport.Tests
             string trailing = head + " (" + phrase + ": " + days + ") x2";
             Check("text after the group stays", ThroughPipeline(trailing), trailing);
 
-            // A list entry: the dash goes to the right end and the group stays whole.
+            // A list entry: the dash moves to the right end and the group stays whole.
             Check("list entry keeps the group whole",
                 ThroughPipeline("- " + head + " (" + phrase + ": 5)"),
                 head + " (" + phrase + ": 5) -");
 
-            // A colon after the group is the colon of the line: it and the value change places
-            // as for any "phrase: value"; the label (head and group) stays as the game built it.
+            // A colon after the group is the colon of the line: it and the value swap places as in
+            // any "phrase: value", and the label (head and group) stays as the game built it.
             string colonAfter = head + " (" + phrase + "): " + days;
             Check("colon after the group moves with the value", ThroughPipeline(colonAfter), days + " :" + head + " (" + phrase + ")");
             Check("group without a colon", ThroughPipeline(head + " (69%)"), "(69%) " + head);
 
-            // Without the marker table the tags are unknown: a value that holds a marker is not moved.
-            string raw = head + " (" + phrase + ": Ruiz)";
+            // Without the marker table the tags are unknown, so a value that contains a marker is not moved.
+            string raw = head + " (" + phrase + ": \uE000Ruiz\uE001)";
             Check("no table: tagged value stays", DisplayText.MirrorRuntimeAffixes(raw), raw);
         }
 
@@ -523,16 +591,16 @@ namespace ArabicSupport.Tests
         {
             Section("a repeat count before the colon");
 
-            // Faction tab, "Recent events": "  - <event>[ xN]: <goodwill>", the goodwill coloured by the game.
+            // Faction tab, "Recent events": "  - <event>[ xN]: <goodwill>", with the goodwill coloured by the game.
             string green = "<color=#88e044>", end = "</color>";
             string trader = VisualRtl("تاجر");
             string gift = VisualRtl("قدم هدية");
 
-            // Without a count the line was already right; it is the reference for the shape.
+            // Without a count the line is already correct and serves as the reference shape.
             Check("event without a count", ThroughPipeline("  - " + gift + ": " + green + "+68" + end),
                 green + "+68" + end + " :" + gift + " -  ");
 
-            // With a count the colon follows the number: the count goes beside the phrase, on its left.
+            // With a count the colon follows the number: the count stays beside the phrase, on its left.
             Check("event with a count", ThroughPipeline("  - " + trader + " x2: " + green + "+16" + end),
                 green + "+16" + end + " :x2 " + trader + " -  ");
             Check("count of two digits", ThroughPipeline("- " + trader + " x10: +160"), "+160 :x10 " + trader + " -");
@@ -543,17 +611,17 @@ namespace ArabicSupport.Tests
             Check("no list marker", ThroughPipeline(trader + " x2: +16"), "+16 :x2 " + trader);
             Check("no value", ThroughPipeline(trader + " x2:"), ":x2 " + trader);
 
-            // Repairing twice changes nothing.
+            // Repairing twice gives the same result.
             string once = ThroughPipeline("  - " + trader + " x2: " + green + "+16" + end);
             Check("repaired twice", ThroughPipeline(once), once);
 
-            // Things that must stay as they are.
+            // Cases that must remain unchanged.
             Check("amount of a list entry", ThroughPipeline("- " + VisualRtl("فضة") + " x800"), "x800 " + VisualRtl("فضة") + " -");
             string right = "+16 :x2 " + trader;
             Check("already in order", ThroughPipeline(right), right);
             Check("Latin phrase", ThroughPipeline("Trader x2: +16"), "Trader x2: +16");
 
-            // A plain number is not a count: the label stays whole, only the colon and value move.
+            // A plain number is not a count: the label stays whole and only the colon and value move.
             Check("a number that is not a count", ThroughPipeline(trader + " 2: +16"), "+16 :" + trader + " 2");
         }
 
@@ -594,7 +662,7 @@ namespace ArabicSupport.Tests
             Check("ASCII group, count and colon", ThroughPipeline("- " + cut + " (x3) x2: +16"),
                 "+16 :x2 (x3) " + cut + " -");
 
-            // Every one of them repaired twice stays as it is.
+            // Repairing any of these twice gives the same result.
             string[] built =
             {
                 cut + " (x2): 6.4",
@@ -615,7 +683,7 @@ namespace ArabicSupport.Tests
                 Check("repaired twice: " + once, ThroughPipeline(once), once);
             }
 
-            // Lines that are already right, and lines without Arabic, are left alone.
+            // Lines that are already in order, and lines without Arabic, are left unchanged.
             foreach (string right in new[]
             {
                 VisualRtl("قطع (سكين): 6.4"),
@@ -628,8 +696,8 @@ namespace ArabicSupport.Tests
                 Check("already in order: " + right, ThroughPipeline(right), right);
             }
 
-            // A line with dozens of colons is a list or prose, not one "phrase: value": it is left
-            // alone (and the work stays small however long the line is).
+            // A line with dozens of colons is a list or prose rather than one "phrase: value", so it is
+            // left unchanged (which also keeps the work bounded however long the line is).
             string many = string.Empty;
             for (int i = 0; i < 400; i++)
                 many += cut + " (" + i + "): ";
@@ -657,15 +725,15 @@ namespace ArabicSupport.Tests
             Check("name with an amount keeps its order", EntryOf(head + "\n- Hussein x5", 1), "Hussein x5 -");
             Check("other markers", EntryOf(head + "\n* Ruiz", 1), "Ruiz *");
 
-            // Applying it twice changes nothing more than once.
+            // Applying the repair twice gives the same result.
             Check("list marker is stable", DisplayText.MirrorListMarker("Ruiz -  ", label), "Ruiz -  ");
 
             // The bidirectional algorithm, given the same entry as a paragraph of a right-to-left label,
-            // draws it the same way.
+            // produces the same result.
             Check("agrees with the bidi algorithm", EntryOf(head + "\n  - Ruiz", 1), UnicodeBidi.Reorder("  - Ruiz", 1));
             Check("agrees with the bidi algorithm, no indent", EntryOf(head + "\n- Ruiz", 1), UnicodeBidi.Reorder("- Ruiz", 1));
 
-            // What stays as it was.
+            // Cases that must remain unchanged.
             Check("English label stays", EntryOf("These colonists are down:\n  - " + Gold("Ruiz"), 1), "  - " + Gold("Ruiz"));
             Check("label led by Latin text stays", EntryOf("Colonists: مرحبا\n- Ruiz", 1), "- Ruiz");
             Check("a number is not a list entry", EntryOf(head + "\n-5 apples", 1), "-5 apples");
@@ -677,7 +745,7 @@ namespace ArabicSupport.Tests
             // A label stored in reading order counts as right to left too.
             Check("logical Arabic label", EntryOf("هؤلاء:\n- Ruiz", 1), "Ruiz -");
 
-            // The settings switch turns it off together with the other affix repairs.
+            // The settings option turns it off together with the other affix repairs.
             DisplayText.MirrorAffixesEnabled = false;
             Check("switched off: list marker stays", EntryOf(head + "\n- Ruiz", 1), "- Ruiz");
             DisplayText.MirrorAffixesEnabled = true;
@@ -700,14 +768,13 @@ namespace ArabicSupport.Tests
             Check(name + " direction", rtl, expectedRtl);
         }
 
-        // ------------------------------------------------------------------
-        //  Helpers
-        // ------------------------------------------------------------------
+        // ---- Helpers ----
 
+        // Reads lines from standard input and prints their visual order, so the output can be
+        // compared with another bidi implementation.
         private static void CompareMode()
         {
             Console.OutputEncoding = Encoding.UTF8;
-            var input = new StringBuilder();
 
             string line;
             while ((line = Console.ReadLine()) != null)

@@ -139,8 +139,6 @@ def set_cmap(font, cp, glyph):
         if cp > 0xFFFF and t.format == 4:
             continue
         t.cmap[cp] = glyph
-    if not any(t.format == 12 for t in font["cmap"].tables) and cp > 0xFFFF:
-        pass
 
 
 def add_glyph(font, name, glyph, advance):

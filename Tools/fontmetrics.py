@@ -36,9 +36,9 @@ not fitted.
 
 BOX MODELS
 ----------
-How the engine turns the three numbers into pixel rows is not documented for the 1.7 engine, and for Unity
-it is the FreeType rule, which also depends on the font's head.flags. All of these are accepted, the
-box must be big enough for the smallest:
+The 1.7 engine's rule for turning the three numbers into pixel rows is not specified, and Unity uses the
+FreeType rule, which also depends on the font's head.flags. Every plausible rule is therefore covered, and
+the box must be big enough for the strictest of them:
     ascent rows   = ceil(a) or round(a)                      a = ascent * size / unitsPerEm
     descent rows  = ceil(d) or round(d)                      d = descent * size / unitsPerEm
     below baseline = round(a + d) - ceil(a)                  (line height rounded on its own)
@@ -508,7 +508,7 @@ def fit_line_metrics(data: bytes) -> Fit:
     must_list = [(top1 + floor_u, "outline")] + [(_units(ext[s][0] - half + eps, s, upm), f"{s}px") for s in PRIMARY_SIZES]
     must_asc_ft, asc_driver = max(must_list)
     # ... and, at the same three sizes, the strictest rounding an engine could apply (everything to the nearest pixel):
-    # nobody has documented how the 1.7 engine rounds, and for most fonts this costs nothing.
+    # the 1.7 engine's rounding is not specified, so this strictest case is covered too; for most fonts it costs nothing.
     strict_list = [(_units(ext[s][0] - 0.5 + eps, s, upm), f"{s}px, strictest rounding") for s in PRIMARY_SIZES]
     must_asc, asc_driver = max([(must_asc_ft, asc_driver)] + strict_list)
     wishes = [_units(ext[s][0] - 0.5 + eps, s, upm) for s in sizes]           # strict model, required characters

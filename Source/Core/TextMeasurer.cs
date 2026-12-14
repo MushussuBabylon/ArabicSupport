@@ -6,6 +6,10 @@ using Verse;
 
 namespace ArabicSupport.Core
 {
+    /// <summary>
+    /// Measures the pixel width of text with Text.CalcSize, caching results per
+    /// (text, font) pair. Main thread only.
+    /// </summary>
     public static class TextMeasurer
     {
         private struct WidthKey : IEquatable<WidthKey>
@@ -35,14 +39,13 @@ namespace ArabicSupport.Core
             }
         }
 
-        // Text.CalcSize is by far the most expensive operation in this
-        // pipeline. Words repeat heavily across RimWorld's UI, so this is
-        // what pays that cost once instead of on every wrap pass.
+        // Text.CalcSize is the most expensive operation in the pipeline, and words repeat
+        // heavily across RimWorld's UI, so each width is measured once and reused by
+        // every wrap pass.
         //
-        // Generational rather than reset-on-cap: a miss here means an actual
-        // Text.CalcSize call, and clearing everything at once would make
-        // every visible word get remeasured in the same frame (a hitch).
-        // See GenerationalCache for why this replaced the locked LRU list.
+        // The cache is generational rather than cleared when full: a miss means a real
+        // Text.CalcSize call, and clearing everything at once would force every visible
+        // word to be remeasured in the same frame (see GenerationalCache).
         private const int MaxWidthCacheEntries = 8192;
 
         private static readonly GenerationalCache<WidthKey, float> widthCache =
@@ -76,9 +79,9 @@ namespace ArabicSupport.Core
             }
         }
 
-        // MAIN THREAD ONLY: every call path into this class has passed a
-        // UnityData.IsInMainThread check upstream (the Harmony patches).
-        // Don't call it from a new site without the same guard.
+        // Main thread only: every call path into this class has passed a
+        // UnityData.IsInMainThread check in the Harmony patches. Any new call
+        // site needs the same guard.
         private static float MeasureRestored(string text)
         {
             var key = new WidthKey { Text = text, Font = Text.Font };
@@ -92,8 +95,8 @@ namespace ArabicSupport.Core
         }
 
         /// <summary>
-        /// Restores visible placeholders for measurement but removes rich-text
-        /// tags because markup itself has zero visible width.
+        /// Restores visible placeholders for measurement and removes rich-text tags,
+        /// since markup has no visible width.
         /// </summary>
         public static string RestorePlaceholders(string text, List<string> placeholders)
         {

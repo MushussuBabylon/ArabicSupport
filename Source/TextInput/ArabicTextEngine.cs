@@ -7,37 +7,39 @@ using ArabicSupport.Utils;
 namespace ArabicSupport.TextInput
 {
     // =====================================================================
-    //  What this file is for
+    //  Overview
     //
-    //  The translation stores every Arabic string in VISUAL form: letters
-    //  already replaced by their joined presentation forms (U+FE70-U+FEFC)
-    //  and the characters already reordered for a left-to-right renderer.
+    //  The Arabic translation stores every string in visual form: letters are
+    //  replaced by their joined presentation forms (U+FB50-U+FDFF and
+    //  U+FE70-U+FEFC) and the characters are reordered for a left-to-right
+    //  renderer.
     //
-    //  When a player types, the keyboard produces LOGICAL text (base letters
-    //  U+0621-U+064A, in reading order). To store what the player typed in
-    //  the same form as the translation, it has to go through the same two
-    //  steps:  shape (pick the joined form of each letter)  and  reorder
-    //  (reverse right-to-left runs).  That is ToVisual().
+    //  Typing produces logical text: base letters (U+0621-U+064A, plus the
+    //  Persian letters peh, tcheh, jeh, keheh, gaf and farsi yeh) in reading
+    //  order. To store typed text in the same form as the translation it goes
+    //  through the same two steps, shaping (choose the joined form of each
+    //  letter) and reordering (reverse right-to-left runs). That is ToVisual().
+    //  Editing text that is already stored visually requires the reverse
+    //  first: ToLogical().
     //
-    //  To edit text that is already stored visually, the process has to be
-    //  undone first:  ToLogical().
-    //
-    //  Assumptions (match these to your build-time reshaper if the results
-    //  differ from your translation):
+    //  Conventions (these must match the build-time reshaper that produced
+    //  the translation):
     //   - the paragraph direction is always right-to-left
-    //   - lam+alef is merged into the lam-alef ligature (U+FEF5-U+FEFC)
+    //   - lam + alef is merged into the lam-alef ligature (U+FEF5-U+FEFC)
     //   - diacritics (tashkeel) are not repositioned
+    //   - the zero width non-joiner (U+200C) is kept as a character and stops
+    //     the letters on either side from joining
     // =====================================================================
 
     /// <summary>
-    /// Arabic contextual shaping: base letters to presentation forms, and back.
+    /// Arabic and Persian contextual shaping: base letters to presentation forms, and back.
     /// </summary>
     public static class ArabicShaper
     {
         private const char Tatweel = '\u0640';
         private const char Lam = '\u0644';
 
-        // { base letter, isolated, final, initial, medial }; 0 = form does not exist.
+        // { base letter, isolated, final, initial, medial }; 0 = the form does not exist.
         private static readonly ushort[][] Rows =
         {
             new ushort[] { 0x0621, 0xFE80, 0,      0,      0      }, // hamza
@@ -76,6 +78,14 @@ namespace ArabicSupport.TextInput
             new ushort[] { 0x0648, 0xFEED, 0xFEEE, 0,      0      }, // waw
             new ushort[] { 0x0649, 0xFEEF, 0xFEF0, 0,      0      }, // alef maksura
             new ushort[] { 0x064A, 0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4 }, // yeh
+
+            // Persian letters (presentation forms in Arabic Presentation Forms-A).
+            new ushort[] { 0x067E, 0xFB56, 0xFB57, 0xFB58, 0xFB59 }, // peh
+            new ushort[] { 0x0686, 0xFB7A, 0xFB7B, 0xFB7C, 0xFB7D }, // tcheh
+            new ushort[] { 0x0698, 0xFB8A, 0xFB8B, 0,      0      }, // jeh
+            new ushort[] { 0x06A9, 0xFB8E, 0xFB8F, 0xFB90, 0xFB91 }, // keheh (Persian kaf)
+            new ushort[] { 0x06AF, 0xFB92, 0xFB93, 0xFB94, 0xFB95 }, // gaf
+            new ushort[] { 0x06CC, 0xFBFC, 0xFBFD, 0xFBFE, 0xFBFF }, // farsi yeh (Persian yeh)
         };
 
         // alef variant -> { isolated lam-alef ligature, final lam-alef ligature }
@@ -113,13 +123,16 @@ namespace ArabicSupport.TextInput
             }
         }
 
-        /// <summary>True for a base letter that has joined forms (what a keyboard produces).</summary>
+        /// <summary>True for a base letter that has joined forms, as produced by a keyboard.</summary>
         public static bool IsShapeableBase(char c)
         {
             return ByBase.ContainsKey(c);
         }
 
-        /// <summary>The isolated presentation form of a base letter (a glyph every Arabic font has).</summary>
+        /// <summary>
+        /// Gets the isolated presentation form of a base letter. Every Arabic font has it for the
+        /// Arabic letters; the Persian letters need a font that includes them.
+        /// </summary>
         public static bool TryGetIsolated(char c, out char isolated)
         {
             if (ByBase.TryGetValue(c, out ushort[] row))
@@ -132,7 +145,7 @@ namespace ArabicSupport.TextInput
             return false;
         }
 
-        /// <summary>Combining marks (tashkeel etc.) - they never affect joining.</summary>
+        /// <summary>True for a combining mark (tashkeel and similar). Marks never affect joining.</summary>
         public static bool IsMark(char c)
         {
             return (c >= '\u064B' && c <= '\u065F') ||
@@ -167,9 +180,9 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// Logical text to joined presentation forms, still in logical order.
-        /// logToShaped[i] is the index in the result of the character that
-        /// logical character i became (a lam-alef ligature covers two).
+        /// Converts logical text to joined presentation forms, keeping logical order.
+        /// logToShaped[i] is the index in the result of the character that logical
+        /// character i became (a lam-alef ligature covers two).
         /// </summary>
         public static string Shape(string logical, out int[] logToShaped)
         {
@@ -214,7 +227,7 @@ namespace ArabicSupport.TextInput
             return sb.ToString();
         }
 
-        /// <summary>Appends the base letter(s) for a presentation form. Returns how many characters were added.</summary>
+        /// <summary>Appends the base letter(s) of a presentation form and returns how many characters were added.</summary>
         public static int AppendUnshaped(char c, StringBuilder sb)
         {
             if (FormToBase.TryGetValue(c, out char baseLetter))
@@ -233,7 +246,7 @@ namespace ArabicSupport.TextInput
             return 1;
         }
 
-        /// <summary>Presentation forms to base letters, character by character (no reordering).</summary>
+        /// <summary>Converts presentation forms to base letters, character by character, without reordering.</summary>
         public static string UnshapeAll(string s)
         {
             var sb = new StringBuilder(s.Length + 2);
@@ -244,20 +257,19 @@ namespace ArabicSupport.TextInput
     }
 
     /// <summary>
-    /// A deliberately small version of the Unicode bidirectional algorithm,
-    /// for a right-to-left paragraph (base level 1). Handles Arabic letters,
-    /// numbers, Latin words, neutrals (spaces, punctuation) and bracket
-    /// mirroring. It does not handle explicit embeddings/isolates.
+    /// A compact bidirectional algorithm for the typing path: a right-to-left paragraph
+    /// (base level 1) containing Arabic letters, numbers, Latin words, neutrals (spaces,
+    /// punctuation) and mirrored brackets. Explicit embeddings and isolates are not handled.
+    /// The full UAX #9 implementation used for labels is UnicodeBidi.
     /// </summary>
     internal static class Bidi
     {
         private enum CharType : byte { R, L, EN, AN, ES, ET, CS, ON }
 
         /// <summary>
-        /// order[k] = index in <paramref name="s"/> of the character that goes
-        /// at position k after reordering. levels[i] is 1 (right-to-left) or
-        /// 2 (left-to-right run inside it) for character i of the input.
-        /// The operation is its own inverse, which is what lets ToLogical reuse it.
+        /// order[k] is the index in <paramref name="s"/> of the character placed at position k
+        /// after reordering. levels[i] is 1 (right-to-left) or 2 (left-to-right run inside it)
+        /// for input character i. The operation is its own inverse, which lets ToLogical reuse it.
         /// </summary>
         public static int[] VisualOrder(string s, out byte[] levels)
         {
@@ -288,7 +300,7 @@ namespace ArabicSupport.TextInput
                     types[i] = CharType.AN;
             }
 
-            // W5: terminators (%, $ ...) next to a number belong to the number.
+            // W5: terminators (%, $, ...) next to a number belong to the number.
             for (int i = 0; i < n;)
             {
                 if (types[i] != CharType.ET) { i++; continue; }
@@ -304,7 +316,7 @@ namespace ArabicSupport.TextInput
                 i = j;
             }
 
-            // W6: any separator/terminator still left is a plain neutral.
+            // W6: remaining separators and terminators are plain neutrals.
             for (int i = 0; i < n; i++)
             {
                 if (types[i] == CharType.ES || types[i] == CharType.ET || types[i] == CharType.CS)
@@ -321,8 +333,8 @@ namespace ArabicSupport.TextInput
                     types[i] = CharType.L;
             }
 
-            // N1/N2: neutrals take the direction of their neighbours when both
-            // agree on Latin; in every other case the paragraph direction (R).
+            // N1/N2: neutrals between two Latin neighbours are Latin; in every other
+            // case they take the paragraph direction (R).
             for (int i = 0; i < n;)
             {
                 if (types[i] != CharType.ON) { i++; continue; }
@@ -341,7 +353,7 @@ namespace ArabicSupport.TextInput
             for (int i = 0; i < n; i++)
                 levels[i] = types[i] == CharType.R ? (byte)1 : (byte)2;
 
-            // L2: reverse the level-2 runs, then reverse everything.
+            // L2: reverse the level-2 runs, then reverse the whole sequence.
             for (int i = 0; i < n;)
             {
                 if (levels[i] != 2) { i++; continue; }
@@ -406,12 +418,13 @@ namespace ArabicSupport.TextInput
             return CharType.ON;
         }
 
-        /// <summary>A strong right-to-left letter (Arabic/Hebrew), not a digit, mark or neutral.</summary>
+        /// <summary>True for a strong right-to-left letter (Arabic or Hebrew), not a digit, mark or neutral.</summary>
         public static bool IsStrongRtl(char c)
         {
             return !ArabicShaper.IsMark(c) && Classify(c) == CharType.R;
         }
 
+        /// <summary>The mirrored counterpart of a bracket character, or the character itself.</summary>
         public static char Mirror(char c)
         {
             switch (c)
@@ -432,12 +445,12 @@ namespace ArabicSupport.TextInput
     }
 
     /// <summary>
-    /// Conversion between logical text (what the keyboard produces) and the
-    /// visual text stored in the translation and drawn by the game.
+    /// Converts between logical text (as typed) and the visual text that the translation
+    /// stores and the game draws.
     /// </summary>
     public static class ArabicText
     {
-        /// <summary>Logical to visual. logToVisual[i] = index in the result of logical character i.</summary>
+        /// <summary>Logical to visual. logToVisual[i] is the index in the result of logical character i.</summary>
         public static string ToVisual(string logical, out int[] logToVisual)
         {
             string shaped = ArabicShaper.Shape(logical, out int[] logToShaped);
@@ -465,7 +478,7 @@ namespace ArabicSupport.TextInput
             return new string(chars);
         }
 
-        /// <summary>Visual to logical. logToVisual[i] = index in <paramref name="visual"/> that logical character i came from.</summary>
+        /// <summary>Visual to logical. logToVisual[i] is the index in <paramref name="visual"/> that logical character i came from.</summary>
         public static string ToLogical(string visual, out int[] logToVisual)
         {
             int[] order = Bidi.VisualOrder(visual, out byte[] levels);
@@ -487,15 +500,16 @@ namespace ArabicSupport.TextInput
             return sb.ToString();
         }
 
+        /// <summary>Visual to logical, without the index map.</summary>
         public static string ToLogical(string visual)
         {
             return ToLogical(visual, out _);
         }
 
         /// <summary>
-        /// True when the model can represent this stored text without moving
-        /// anything (only the joined forms are allowed to differ). Text that
-        /// fails this is left alone rather than risk scrambling it.
+        /// True when this stored text survives a round trip through the model with
+        /// nothing moving (only the joined forms may differ). Text that fails this
+        /// is left alone rather than risk scrambling it.
         /// </summary>
         public static bool IsOrderConsistent(string visual)
         {
@@ -507,9 +521,9 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// Builds the visual text for <paramref name="logical"/> and the caret
-        /// position that continues typing after its last character. Fails if
-        /// the result would not decode back to the same logical text.
+        /// Builds the visual text for <paramref name="logical"/> and the caret position that
+        /// continues typing after its last character. Fails if the result would not decode
+        /// back to the same logical text.
         /// </summary>
         public static bool TryBuildVisual(string logical, out string visual, out int caret)
         {
@@ -528,9 +542,9 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// True when the caret is where the next typed character becomes the
-        /// LAST character in reading order: at the left edge of the text, or
-        /// at the end of a left-to-right run (digits/Latin) at the left edge.
+        /// True when the caret is where the next typed character becomes the last
+        /// character in reading order: at the left edge of the text, or at the end of
+        /// a left-to-right run (digits or Latin) at the left edge.
         /// </summary>
         public static bool IsAtLogicalEnd(string visual, int caret)
         {
@@ -545,6 +559,7 @@ namespace ArabicSupport.TextInput
             return caret == run && run < levels.Length;
         }
 
+        /// <summary>The number of leading characters that <paramref name="a"/> and <paramref name="b"/> share.</summary>
         public static int CommonPrefixLength(string a, string b)
         {
             int max = Math.Min(a.Length, b.Length);
@@ -554,10 +569,10 @@ namespace ArabicSupport.TextInput
         }
 
         /// <summary>
-        /// Re-shapes and re-orders the line of <paramref name="newText"/> that
-        /// contains <paramref name="anchor"/> after an edit made by the game's
-        /// text field (which only knows visual order). Only that line is
-        /// touched. caret is the new caret index for the whole text.
+        /// Reshapes and reorders the line of <paramref name="newText"/> that contains
+        /// <paramref name="anchor"/> after an edit made by the game's text field (which
+        /// only knows visual order). Only that line is changed. <paramref name="caret"/>
+        /// receives the new caret index for the whole text.
         /// </summary>
         public static bool TryRenormalize(string oldText, string newText, int anchor, bool inserted,
             out string result, out int caret)
@@ -636,19 +651,18 @@ namespace ArabicSupport.TextInput
     }
 
     /// <summary>
-    /// Form-insensitive matching for search boxes. A half-typed word shapes
-    /// differently from the same letters inside a longer word (the last
-    /// letter gets its final form instead of its medial one), so shaped
-    /// strings cannot be compared with IndexOf. Both sides are brought back to
-    /// logical base letters, and spelling variants are folded together.
+    /// Form-insensitive matching for search boxes. A half-typed word is shaped differently
+    /// from the same letters inside a longer word (its last letter takes the final form
+    /// instead of the medial one), so shaped strings cannot be compared with IndexOf. Both
+    /// sides are converted back to logical base letters and spelling variants are folded
+    /// together.
     ///
-    /// Performance: the query's words are computed once per query (not once
-    /// per list entry), and label skeletons are kept in a bounded
-    /// generational cache (no mass-clear hitch). The game's own
-    /// QuickSearchFilter also caches each label's result, so this only runs
-    /// once per label per query.
+    /// Performance: the query's words are computed once per query rather than once per list
+    /// entry, and label skeletons are kept in a bounded generational cache. The game's own
+    /// QuickSearchFilter also caches each label's result, so this runs once per label per
+    /// query.
     ///
-    /// MAIN THREAD ONLY (shared caches).
+    /// Main thread only (shared caches).
     /// </summary>
     public static class ArabicSearch
     {
@@ -660,6 +674,7 @@ namespace ArabicSupport.TextInput
         private static string lastQuery;
         private static string[] lastQueryWords;
 
+        /// <summary>True when every word of the query occurs in the text, ignoring diacritics and spelling variants.</summary>
         public static bool Matches(string queryVisual, string textVisual)
         {
             string[] words = QueryWords(queryVisual);
@@ -687,6 +702,7 @@ namespace ArabicSupport.TextInput
             return lastQueryWords;
         }
 
+        /// <summary>Forgets the cached skeletons and the current query.</summary>
         public static void ClearCache()
         {
             Cache.Clear();
@@ -694,6 +710,9 @@ namespace ArabicSupport.TextInput
             lastQueryWords = null;
         }
 
+        // Reduces a stored string to logical base letters without diacritics, tatweel, zero width
+        // non-joiners or letter-form variants, so that differently spelled or shaped text compares
+        // equal (including the Persian kaf and yeh, which are typed in place of the Arabic ones).
         private static string Skeleton(string visual)
         {
             if (string.IsNullOrEmpty(visual))
@@ -707,17 +726,21 @@ namespace ArabicSupport.TextInput
 
             foreach (char c in logical)
             {
-                if (ArabicShaper.IsMark(c) || c == '\u0640') continue; // diacritics, tatweel
+                if (ArabicShaper.IsMark(c) || c == '\u0640' || c == '\u200C') continue; // diacritics, tatweel, non-joiner
 
                 switch (c)
                 {
-                    case '\u0622': // alef madda / hamza above / hamza below -> alef
+                    case '\u0622': // alef madda, alef with hamza above or below -> alef
                     case '\u0623':
                     case '\u0625':
                         sb.Append('\u0627');
                         break;
-                    case '\u0649': // alef maksura -> yeh
+                    case '\u0649': // alef maksura, Persian yeh -> yeh
+                    case '\u06CC':
                         sb.Append('\u064A');
+                        break;
+                    case '\u06A9': // Persian kaf -> kaf
+                        sb.Append('\u0643');
                         break;
                     case '\u0629': // teh marbuta -> heh
                         sb.Append('\u0647');

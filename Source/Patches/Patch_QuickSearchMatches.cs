@@ -13,25 +13,24 @@ namespace ArabicSupport.Patches
     /// <summary>
     /// Makes RimWorld's quick-search boxes match Arabic.
     ///
-    /// The search text is stored in shaped, visual form. A half-typed word is
-    /// shaped differently from the same letters inside the full word (its last
-    /// letter gets the final form instead of the medial one), so the game's
-    /// plain IndexOf never finds it. When the query contains Arabic, both the
-    /// query and the label are converted back to base letters and compared
-    /// there, ignoring diacritics and a few common spelling variants
-    /// (alef forms, alef maksura/yeh, teh marbuta/heh).
+    /// The search text is stored in shaped, visual form, and a half-typed word is
+    /// shaped differently from the same letters inside the full word (its last letter
+    /// takes the final form instead of the medial one), so the game's plain IndexOf
+    /// never finds it. When the query contains Arabic, the query and the label are
+    /// both converted back to base letters and compared there (see ArabicSearch),
+    /// ignoring diacritics and common spelling variants (alef forms, alef maksura and
+    /// yeh, teh marbuta and heh).
     ///
-    /// Target: RimWorld.QuickSearchFilter.MatchImpl(string) - the private
-    /// method the game calls only when its own per-label result cache
-    /// (QuickSearchFilter.cachedMatches) misses. So the Arabic comparison
-    /// runs once per label per query, not every frame. If MatchImpl does not
-    /// exist (other game version), Matches(string) is patched instead.
-    /// If neither exists the patch switches itself off with a log warning.
+    /// Target: QuickSearchFilter.MatchImpl(string), the private method the game calls
+    /// only when its per-label result cache misses, so the Arabic comparison runs once
+    /// per label per query rather than every frame. If MatchImpl does not exist,
+    /// Matches(string) is patched instead; if neither exists the patch disables itself
+    /// and logs a warning.
     ///
-    /// Used by all builds (1.5, 1.6 and 1.7). The work is done in PrefixImpl, a
-    /// separate method: if a game version lacks a member used there, the
-    /// exception is thrown to Prefix (which logs it once and then stays out of
-    /// the way) and never into the game's own search code.
+    /// Used by all builds (1.5, 1.6 and 1.7). The work is done in PrefixImpl so that an
+    /// exception caused by a missing member in another game version is caught in Prefix,
+    /// logged once and the patch switched off, and never propagates into the game's
+    /// search code.
     /// </summary>
     [HarmonyPatch]
     public static class Patch_QuickSearchMatches
@@ -56,7 +55,7 @@ namespace ArabicSupport.Patches
         // __0 is the (string) label being tested.
         public static bool Prefix(QuickSearchFilter __instance, string __0, ref bool __result)
         {
-            // Cheap rejections first: this can run for every entry of a list.
+            // Cheap rejections first: this can run for every entry in a list.
             if (failed || string.IsNullOrEmpty(__0) || __instance == null)
                 return true;
 
@@ -67,7 +66,7 @@ namespace ArabicSupport.Patches
             catch (Exception ex)
             {
                 failed = true;
-                Log.ErrorOnce($"[Arabic Support] Arabic search matching failed and is switched off: {ex}", 102783471);
+                Log.ErrorOnce($"[Arabic Support] Arabic search matching failed and is switched off: {ex}", 102783473);
                 return true;
             }
         }
