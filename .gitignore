@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+
+# Debug symbols of the built DLLs.
+1.*/Assemblies/*.pdb
+
+# Scratch folder of the build workflow.
+ModPackage/
+
+# Python caches.
+__pycache__/
+*.pyc

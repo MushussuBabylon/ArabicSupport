@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+
+  <!-- Arabic text of the settings window and the font messages. -->
+
+  <!-- Settings window (Options > Mod settings) -->
+  <ArabicSupport_SettingsCategory>دعم اللغة العربية</ArabicSupport_SettingsCategory>
+  <ArabicSupport_ResetToGameFont>استخدام خط اللعبة (إعادة تعيين)</ArabicSupport_ResetToGameFont>
+  <ArabicSupport_Header_CustomFont>الخط المخصص</ArabicSupport_Header_CustomFont>
+  <ArabicSupport_UseCustomFont>استخدام خط مخصص</ArabicSupport_UseCustomFont>
+  <ArabicSupport_UseCustomFont_Tip>استبدال خط واجهة RimWorld بالخط المختار أدناه.</ArabicSupport_UseCustomFont_Tip>
+  <ArabicSupport_NoFontsFoundIn>لم يتم العثور على خطوط في {0}. يرجى إعادة تثبيت المود.</ArabicSupport_NoFontsFoundIn>
+  <ArabicSupport_Font>الخط</ArabicSupport_Font>
+  <ArabicSupport_FontsFolderHelp_V1_7>توجد الخطوط في: {0}. لإضافة خط آخر، انسخ ملف الخط (بامتداد fontbundle أو ttf أو otf) إلى ذلك المجلد (تتوفر خطوط إضافية في مجلد FontLibrary في صفحة المود على GitHub).</ArabicSupport_FontsFolderHelp_V1_7>
+  <ArabicSupport_FontsFolderHelp_Unity>توجد الخطوط في: {0}. لإضافة خط آخر، انسخ ملف الخط (بامتداد fontbundle) إلى ذلك المجلد (تتوفر خطوط إضافية في مجلد FontLibrary في صفحة المود على GitHub).</ArabicSupport_FontsFolderHelp_Unity>
+  <ArabicSupport_ApplyToTextFields>استخدامه أيضا في حقول النص</ArabicSupport_ApplyToTextFields>
+  <ArabicSupport_ApplyToTextFields_Tip>استخدام الخط المخصص في مربعات الكتابة أيضا (حقول البحث وإعادة التسمية وغيرها).</ArabicSupport_ApplyToTextFields_Tip>
+  <ArabicSupport_HarakatPlacement>وضع الحركات على حروفها</ArabicSupport_HarakatPlacement>
+  <ArabicSupport_HarakatPlacement_Tip>يرسم الفتحة والتنوين والشدة وغيرها فوق الحرف الذي تنتمي إليه (مثل التنوين على الألف في آخر الكلمة). يعمل مع الخطوط المصنوعة لهذا المود.</ArabicSupport_HarakatPlacement_Tip>
+  <ArabicSupport_PrewarmGlyphs>تجهيز الحروف مسبقا (أكثر سلاسة)</ArabicSupport_PrewarmGlyphs>
+  <ArabicSupport_PrewarmGlyphs_Tip>يرسم جميع الحروف العربية والإنجليزية مرة واحدة عند تطبيق الخط، حتى لا تتقطع اللعبة عند ظهور حرف جديد للمرة الأولى.</ArabicSupport_PrewarmGlyphs_Tip>
+  <ArabicSupport_Header_SizePosition>الحجم والموضع</ArabicSupport_Header_SizePosition>
+  <ArabicSupport_FontSize_Tiny>صغير جدا</ArabicSupport_FontSize_Tiny>
+  <ArabicSupport_FontSize_Small>صغير</ArabicSupport_FontSize_Small>
+  <ArabicSupport_FontSize_Medium>متوسط</ArabicSupport_FontSize_Medium>
+  <ArabicSupport_SizeLine>{0}: {1}px (الافتراضي: {2}px، التغيير {3})</ArabicSupport_SizeLine>
+  <ArabicSupport_VerticalShiftLine>{0} - الإزاحة العمودية: {1}px</ArabicSupport_VerticalShiftLine>
+  <ArabicSupport_ResetFontSettings>إعادة تعيين إعدادات الخط</ArabicSupport_ResetFontSettings>
+  <ArabicSupport_Header_Typing>الكتابة</ArabicSupport_Header_Typing>
+  <ArabicSupport_TextInputFix>الكتابة بالعربية في مربعات النص</ArabicSupport_TextInputFix>
+  <ArabicSupport_TextInputFix_Tip>يتيح لك الكتابة بالعربية في الأسماء ومربعات البحث وسائر مربعات النص: يتم ربط الحروف وترتيبها مثلما في ترجمة اللعبة. كما تعثر مربعات البحث على الكلمات العربية أثناء الكتابة.</ArabicSupport_TextInputFix_Tip>
+  <ArabicSupport_TypingTest>اختبر الكتابة هنا:</ArabicSupport_TypingTest>
+  <ArabicSupport_Header_Translation>الترجمة</ArabicSupport_Header_Translation>
+  <ArabicSupport_RulesInReadingOrder>قواعد التسمية في ترجمة خام بترتيب القراءة</ArabicSupport_RulesInReadingOrder>
+  <ArabicSupport_RulesInReadingOrder_Tip>لترجمة لم يُشكَّل نصها ولم يُعَد ترتيبه بعد: يكتب القواعد والنصوص المكتوبة بترتيب الرسم ("[keyDeity] [creed]" و "{0} {1}") بترتيب القراءة عند تحميل اللعبة لها، فتُقرأ الأسماء والعبارات المولَّدة مثل الترجمة المبنية. لا يفعل شيئا مع ترجمة مبنية. أوقفه إن كانت قواعد ترجمتك الخام مكتوبة أصلا بترتيب القراءة. يسري بعد إعادة التشغيل.</ArabicSupport_RulesInReadingOrder_Tip>
+  <ArabicSupport_Header_Preview>المعاينة</ArabicSupport_Header_Preview>
+  <ArabicSupport_FontDefault>{0} (الافتراضي)</ArabicSupport_FontDefault>
+  <ArabicSupport_NoFontsFound>لم يتم العثور على خطوط</ArabicSupport_NoFontsFound>
+
+  <!-- Settings window: tabs, line wrapping, label height, tools -->
+  <ArabicSupport_Tab_FontSize>الخط والحجم</ArabicSupport_Tab_FontSize>
+  <ArabicSupport_Tab_Layout>الأسطر وعلامات الترقيم</ArabicSupport_Tab_Layout>
+  <ArabicSupport_Tab_TypingTools>الكتابة والمعاينة والأدوات</ArabicSupport_Tab_TypingTools>
+  <ArabicSupport_Header_Tools>أدوات</ArabicSupport_Header_Tools>
+  <ArabicSupport_ResetLayoutSettings>إعادة تعيين هذه الخيارات</ArabicSupport_ResetLayoutSettings>
+  <ArabicSupport_Header_Wrapping>التفاف الأسطر</ArabicSupport_Header_Wrapping>
+  <ArabicSupport_WrapByPixels>التفاف النص العربي حسب عرضه الفعلي</ArabicSupport_WrapByPixels>
+  <ArabicSupport_WrapByPixels_Tip>يقيس عرض النص الفعلي ويقسم الأسطر العربية بناء عليه، فيأتي السطر الذي تقرأه أولا في المقدمة. أوقف هذا الخيار ليلتف النص العربي بطريقة اللعبة نفسها.</ArabicSupport_WrapByPixels_Tip>
+  <ArabicSupport_KeepLatinRuns>إبقاء الكلمات الإنجليزية معا</ArabicSupport_KeepLatinRuns>
+  <ArabicSupport_KeepLatinRuns_Tip>لا ينقسم اسم أو عبارة بالإنجليزية، مثل اسم أحد المستعمرين، على سطرين. وتبقى الأرقام المجاورة له معه.</ArabicSupport_KeepLatinRuns_Tip>
+  <ArabicSupport_SplitWideWords>قص الكلمات الأعرض من السطر</ArabicSupport_SplitWideWords>
+  <ArabicSupport_SplitWideWords_Tip>عندما تتجاوز كلمة واحدة عرض صندوقها كله، يقصها المود بترتيب القراءة. وبدون هذا الخيار تقصها اللعبة من الجهة الخطأ.</ArabicSupport_SplitWideWords_Tip>
+  <ArabicSupport_WrapMarginLine>هامش الأمان في نهاية السطر: {0}px</ArabicSupport_WrapMarginLine>
+  <ArabicSupport_WrapMargin_Help>تنتهي الأسطر قبل حافتها بهذا العدد من البكسلات. ارفع القيمة إذا انقطع آخر حرف في السطر.</ArabicSupport_WrapMargin_Help>
+  <ArabicSupport_GrowLabelHeight>ترك مساحة للنقاط والذيول</ArabicSupport_GrowLabelHeight>
+  <ArabicSupport_GrowLabelHeight_Tip>يزيد ارتفاع التسمية ذات السطر الواحد بضعة بكسلات عند الحاجة، حتى لا تنقطع النقطتان أسفل الياء الأخيرة ولا ذيول الراء والواو والقاف.</ArabicSupport_GrowLabelHeight_Tip>
+  <ArabicSupport_RightAlignArabic>محاذاة النص العربي إلى اليمين</ArabicSupport_RightAlignArabic>
+  <ArabicSupport_RightAlignArabic_Tip>يضع الفقرات العربية (النص الذي يمتد على أكثر من سطر) عند الحافة اليمنى لمربعها، وتسميات أزرار الاختيار ومربعات التأشير وأزرار التبويب بجانب المربع الذي تخصها. أما التسمية ذات السطر الواحد في غير ذلك فتبقى حيث تضعها اللعبة. صممت نوافذ اللعبة لنص يبدأ من اليسار، لذا أغلق هذا الخيار إن بدت نافذة ما خاطئة.</ArabicSupport_RightAlignArabic_Tip>
+  <ArabicSupport_MirrorAffixes>عكس مواضع الشرطات والنقطتين والأقواس التي تضيفها اللعبة</ArabicSupport_MirrorAffixes>
+  <ArabicSupport_MirrorAffixes_Tip>تبني اللعبة بعض الأسطر أثناء التشغيل، مثل عناصر البداية في السيناريو، والعناوين التي تنتهي بنقطتين، وأسطر «الاسم: القيمة»، وأسطر «الاسم (إضافة)». يضع هذا الخيار الشرطة عند الطرف الأيمن من السطر العربي، والقيمة عند الطرف الأيسر مع النقطتين بجانب الاسم، ومجموعة الأقواس عند الطرف الأيسر، وهذا موضعها الصحيح في السطر من اليمين إلى اليسار. أغلقه إن بدا سطر ما خاطئا.</ArabicSupport_MirrorAffixes_Tip>
+  <ArabicSupport_PreviewWidthLine>عرض مربع المعاينة: {0}px</ArabicSupport_PreviewWidthLine>
+  <ArabicSupport_ClearCaches_Help>يمسح كل نص سبق قياسه أو تقسيمه، وتعيد اللعبة بناءه أثناء الرسم. استخدمه إذا بقي بعض النص خاطئا بعد تغيير أحد الخيارات.</ArabicSupport_ClearCaches_Help>
+  <ArabicSupport_ClearCaches>مسح ذاكرة النصوص المؤقتة</ArabicSupport_ClearCaches>
+
+  <!-- Status line shown under Preview -->
+  <ArabicSupport_Status_Waiting>في انتظار أن تبدأ اللعبة بالرسم...</ArabicSupport_Status_Waiting>
+  <ArabicSupport_Status_Unavailable>الخطوط المخصصة غير متاحة: {0}</ArabicSupport_Status_Unavailable>
+  <ArabicSupport_Status_GameFontsNotReady>خطوط RimWorld الأصلية غير جاهزة؛ الخط المخصص غير متاح.</ArabicSupport_Status_GameFontsNotReady>
+  <ArabicSupport_Status_NoFontStyles>لم يتم العثور على Text.fontStyles - الخطوط المخصصة غير متاحة في هذا الإصدار من اللعبة.</ArabicSupport_Status_NoFontStyles>
+  <ArabicSupport_Status_NoTextFonts>لم يتم العثور على Text.fonts - الخطوط المخصصة غير متاحة في هذا الإصدار من اللعبة.</ArabicSupport_Status_NoTextFonts>
+  <ArabicSupport_Status_UsingGameFont>يتم استخدام خط اللعبة.</ArabicSupport_Status_UsingGameFont>
+  <ArabicSupport_Status_UsingFont>يتم استخدام {0}.</ArabicSupport_Status_UsingFont>
+  <ArabicSupport_Status_ApplyFailed>تعذر تطبيق الخط: {0}</ArabicSupport_Status_ApplyFailed>
+  <ArabicSupport_Status_BrokenLineHeights>ارتفاعات الأسطر في الخط '{0}' غير صالحة، ولا يمكن استخدامه. يتم استخدام خط اللعبة.</ArabicSupport_Status_BrokenLineHeights>
+
+  <!-- Font file messages (also shown in the status line) -->
+  <ArabicSupport_Error_ModFolderNotFound>لم يتم العثور على مجلد المود.</ArabicSupport_Error_ModFolderNotFound>
+  <ArabicSupport_Error_NoBundles>لا توجد ملفات بامتداد fontbundle في {0}. يرجى إعادة تثبيت المود.</ArabicSupport_Error_NoBundles>
+  <ArabicSupport_Error_NoFontFiles>لا توجد ملفات خطوط (بامتداد ttf أو otf أو fontbundle) في {0}. يرجى إعادة تثبيت المود.</ArabicSupport_Error_NoFontFiles>
+  <ArabicSupport_Error_NoUsableGlyphs>لا يحتوي الخط الموجود في الملف '{0}' على حروف صالحة للاستخدام.</ArabicSupport_Error_NoUsableGlyphs>
+  <ArabicSupport_Error_FileMissing>الملف '{0}' غير موجود.</ArabicSupport_Error_FileMissing>
+  <ArabicSupport_Error_UnityCouldNotOpen>تعذر على Unity فتح الملف '{0}'.</ArabicSupport_Error_UnityCouldNotOpen>
+  <ArabicSupport_Error_NoDynamicFont>لا يحتوي الملف '{0}' على خط ديناميكي.</ArabicSupport_Error_NoDynamicFont>
+  <ArabicSupport_Error_LoadFailed>تعذر تحميل الملف '{0}': {1}</ArabicSupport_Error_LoadFailed>
+  <ArabicSupport_Error_NotUsableFont>الملف '{0}' غير صالح للاستخدام كخط ({1}).</ArabicSupport_Error_NotUsableFont>
+  <ArabicSupport_Error_NotUsableFontFile>الملف '{0}' ليس ملف خط صالحا للاستخدام.</ArabicSupport_Error_NotUsableFontFile>
+  <ArabicSupport_Error_NotTrueTypeOrOpenType>الملف '{0}' ليس خط TrueType أو OpenType.</ArabicSupport_Error_NotTrueTypeOrOpenType>
+
+</LanguageData>
