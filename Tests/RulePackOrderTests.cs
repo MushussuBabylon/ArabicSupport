@@ -84,6 +84,20 @@ namespace ArabicSupport.Tests
             IsTrue("keyed: built language is not raw", !KeyedOrder.IsRaw(keyedBuilt));
             IsTrue("keyed: no strings is not raw", !KeyedOrder.IsRaw(null) && !KeyedOrder.IsRaw(new List<string>()));
 
+            // The paragraph direction is set from the language each time one loads, so an
+            // Arabic translation is recognised by name, and by its strings when the name
+            // cannot be read. A raw and a built Arabic translation both count.
+            IsTrue("language: Arabic by folder name", KeyedOrder.IsArabicLanguage("Arabic", null, null) == true);
+            IsTrue("language: Arabic by English name", KeyedOrder.IsArabicLanguage(null, "Arabic", null) == true);
+            IsTrue("language: Arabic by native name", KeyedOrder.IsArabicLanguage(null, null, "العربية") == true);
+            IsTrue("language: English is not Arabic", KeyedOrder.IsArabicLanguage("English", "English", "English") == false);
+            IsTrue("language: no name is undecided", KeyedOrder.IsArabicLanguage(null, null, null) == null);
+            IsTrue("keyed: raw Arabic strings are Arabic", KeyedOrder.IsArabic(new List<string> { stuff, "{0} {1}" }));
+            IsTrue("keyed: built Arabic strings are Arabic", KeyedOrder.IsArabic(keyedBuilt));
+            IsTrue("keyed: English strings are not Arabic",
+                !KeyedOrder.IsArabic(new List<string> { "Plasteel", "{0} {1}", "A trader from {0} arrived." }));
+            IsTrue("keyed: no strings are not Arabic", !KeyedOrder.IsArabic(null) && !KeyedOrder.IsArabic(new List<string>()));
+
             // After a language reload, the Keyed strings seed the votes, so a pack without
             // Arabic is decided even if the new language's rules were counted and forgotten.
             RulePackOrder.SetScriptVotes(true);

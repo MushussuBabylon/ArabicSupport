@@ -260,7 +260,31 @@ namespace ArabicSupport.TextInput
             int index = map[logical.Length - 1];
             Bidi.VisualOrder(visual, out byte[] levels);
 
-            caret = levels[index] == 1 ? index : index + 1;
+            if (levels[index] == 1)
+            {
+                caret = index;
+                return true;
+            }
+
+            // The text ends with an English word or a number drawn at the left
+            // of a line with Arabic. The caret stands at the left edge of that
+            // run, as it does after pasting the same run, so the next Arabic
+            // letter is added at the end instead of jumping before the run.
+            bool hasRtl = false;
+
+            for (int i = 0; i < levels.Length; i++)
+                if (levels[i] == 1) { hasRtl = true; break; }
+
+            if (!hasRtl)
+            {
+                caret = index + 1;
+                return true;
+            }
+
+            int run = index;
+            while (run > 0 && levels[run - 1] == 2) run--;
+
+            caret = run;
             return true;
         }
 
@@ -382,8 +406,20 @@ namespace ArabicSupport.TextInput
             if (words.Length == 0)
                 return true;
 
-            string text = Skeleton(textVisual);
+            if (WordsIn(words, Skeleton(textVisual)))
+                return true;
 
+            // A label that mixes pre-shaped words with ordinary ones, such as
+            // an item plus a typed name, reads wrongly either way round. Lay
+            // it out as it is drawn and try once more.
+            if (!FieldText.HasJoinedArabic(textVisual))
+                return false;
+
+            return WordsIn(words, Skeleton(DisplayText.Normalize(textVisual, out _)));
+        }
+
+        private static bool WordsIn(string[] words, string text)
+        {
             for (int i = 0; i < words.Length; i++)
             {
                 if (text.IndexOf(words[i], StringComparison.OrdinalIgnoreCase) < 0)
@@ -420,7 +456,10 @@ namespace ArabicSupport.TextInput
             if (Cache.TryGetValue(visual, out string cached))
                 return cached;
 
-            string logical = ArabicDetector.ContainsArabic(visual) ? ArabicText.ToLogical(visual, out _) : visual;
+            // Only drawn text is turned back. A label already in logical order
+            // must be used as it is, or "فولاذ" is reversed and finds nothing
+            // while a single letter still matches.
+            string logical = FieldText.HasJoinedArabic(visual) ? ArabicText.ToLogical(visual, out _) : visual;
 
             // ﷲ and ﷺ are found by the words they draw, and the words find them.
             logical = ArabicShaper.ExpandWholeWordLigatures(logical);

@@ -44,6 +44,9 @@ namespace ArabicSupport.Patches
         private static object votesResetLanguage;
         private static object votesResetEntry;
 
+        /// <summary>The language the paragraph direction was last set for.</summary>
+        private static object directionLanguage;
+
         /// <summary>Rewrites the Keyed strings once a language is loaded.</summary>
         public static void TryRun()
         {
@@ -73,6 +76,11 @@ namespace ArabicSupport.Patches
                 if (ReferenceEquals(language, handledLanguage) && SameStrings(replacements))
                     return;
 
+                // A line that starts with an English name is still a right-to-left
+                // paragraph in an Arabic translation, so the direction follows the
+                // language, not the first strong letter of each line.
+                ApplyParagraphDirection(language, null);
+
                 if (replacements == null || replacements.Count == 0)
                 {
                     if (++frames > MaxFramesToWait)
@@ -84,7 +92,7 @@ namespace ArabicSupport.Patches
                 bool reload = handledLanguage != null;
                 Forget();
                 frames = 0;
-                Rewrite(replacements, reload);
+                Rewrite(language, replacements, reload);
                 Remember(language, replacements);
             }
             catch (Exception ex)
@@ -117,6 +125,8 @@ namespace ArabicSupport.Patches
 
                 if (ReferenceEquals(language, handledLanguage) && SameStrings(replacements))
                     return;
+
+                ApplyParagraphDirection(language, null);
 
                 object entry = replacements != null && sampleKey != null && replacements.Contains(sampleKey)
                     ? replacements[sampleKey]
@@ -230,7 +240,62 @@ namespace ArabicSupport.Patches
             return value as IDictionary;
         }
 
-        private static void Rewrite(IDictionary replacements, bool reload)
+        /// <summary>
+        /// Sets the paragraph direction for the language being loaded: right to left
+        /// for an Arabic translation, first strong letter otherwise. The language is
+        /// known by its names when they can be read, and by its Keyed strings when not.
+        /// </summary>
+        private static void ApplyParagraphDirection(object language, IList<string> values)
+        {
+            if (values == null && ReferenceEquals(language, directionLanguage))
+                return;
+
+            bool? arabic = KeyedOrder.IsArabicLanguage(
+                LanguageName(language, "folderName"),
+                LanguageName(language, "friendlyNameEnglish"),
+                LanguageName(language, "friendlyNameNative"));
+
+            if (arabic == null && values != null)
+                arabic = KeyedOrder.IsArabic(values);
+
+            if (arabic == null)
+                return;
+
+            directionLanguage = language;
+            ParagraphDirection direction = arabic.Value
+                ? ParagraphDirection.RightToLeft
+                : ParagraphDirection.FirstStrong;
+
+            if (DisplayText.LogicalParagraphDirection == direction)
+                return;
+
+            DisplayText.LogicalParagraphDirection = direction;
+            TextCaches.ClearAll();
+        }
+
+        /// <summary>One name of a language, or null when the game does not expose it.</summary>
+        private static string LanguageName(object language, string member)
+        {
+            if (language == null)
+                return null;
+
+            try
+            {
+                Type type = language.GetType();
+                FieldInfo field = AccessTools.Field(type, member);
+                if (field != null)
+                    return field.GetValue(language) as string;
+
+                PropertyInfo property = AccessTools.Property(type, member);
+                return property == null ? null : property.GetValue(language, null) as string;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static void Rewrite(object language, IDictionary replacements, bool reload)
         {
             var keys = new List<object>();
             var entries = new List<object>();
@@ -256,6 +321,7 @@ namespace ArabicSupport.Patches
 
             bool raw = KeyedOrder.IsRaw(values);
 
+            ApplyParagraphDirection(language, values);
             DisplayText.TranslationIsRaw = raw;
             DisplayText.SetBuiltTemplates(raw ? null : values);
             TextCaches.ClearAll();

@@ -64,6 +64,30 @@ namespace ArabicSupport.Tests
             Level(1, "  مرحبا");
             Level(1, "(مرحبا)");
             Level(0, "(hello)");
+
+            // Social log lines in an Arabic translation start with a name, which may be
+            // English. With the paragraph direction set from the language, the name is
+            // drawn rightmost and the full stop leftmost, as in a line that starts in Arabic.
+            ParagraphDirection before = DisplayText.LogicalParagraphDirection;
+            DisplayText.LogicalParagraphDirection = ParagraphDirection.RightToLeft;
+
+            try
+            {
+                foreach (string line in new[]
+                {
+                    "Pace و Maker مزحا حول الأطعمة اللذيذة.",
+                    "Pace علّق على ممارسة نرد إلى فاطمة.",
+                })
+                {
+                    string drawn = Restored(line);
+                    IsTrue("social log, name rightmost: " + line, drawn.EndsWith("Pace", StringComparison.Ordinal));
+                    IsTrue("social log, full stop leftmost: " + line, drawn.StartsWith(".", StringComparison.Ordinal));
+                }
+            }
+            finally
+            {
+                DisplayText.LogicalParagraphDirection = before;
+            }
         }
 
         private static void ReorderTests()
@@ -234,6 +258,35 @@ namespace ArabicSupport.Tests
             Check("search match", ArabicSearch.Matches(Visual("\u0627\u064A\u0631\u0627\u0646"), Visual("\u0627\u06CC\u0631\u0627\u0646\u06CC")), true);
             Check("search match", ArabicSearch.Matches(Visual("\u0645\u06CC\u062E\u0648\u0627\u0647\u0645"), Visual("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645")), true);
             Check("search keeps peh and beh apart", ArabicSearch.Matches(Visual("\u0628\u0631\u0686\u0645"), Visual("\u067E\u0631\u0686\u0645")), false);
+
+            // The drawn query from the search field must find the label whether
+            // the label is still in logical order or already drawn. Reversing a
+            // logical-order label made "فولاذ" find nothing while "ف" matched.
+            Check("search drawn query, plain label", ArabicSearch.Matches(Visual("فولاذ"), "فولاذ مضغوط"), true);
+            Check("search drawn query, drawn label", ArabicSearch.Matches(Visual("فولاذ"), Visual("فولاذ مضغوط")), true);
+
+            // A pre-shaped, reordered translation works too, and so does a label
+            // that mixes pre-shaped words with ordinary ones, such as an item
+            // plus a typed name. Every word must be found in each form.
+            foreach (string searchText in new[] { "فولاذ مضغوط", "ذرة", "أرز", "درع", "لا إله" })
+            {
+                string drawn = Visual(searchText);
+                string[] labels = { searchText, drawn, drawn + " فاطمة" };
+                string[] labelKinds = { "plain label", "drawn label", "mixed label" };
+
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    foreach (string word in searchText.Split(' '))
+                    {
+                        Check("search " + word + " in " + labelKinds[i] + " \"" + searchText + "\"",
+                            ArabicSearch.Matches(Visual(word), labels[i]), true);
+                    }
+                }
+
+                Check("search فاطمة in mixed label \"" + searchText + "\"",
+                    ArabicSearch.Matches(Visual("فاطمة"), labels[2]), true);
+            }
+
         }
 
 
