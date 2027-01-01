@@ -83,6 +83,51 @@ namespace ArabicSupport.Tests
                     IsTrue("social log, name rightmost: " + line, drawn.EndsWith("Pace", StringComparison.Ordinal));
                     IsTrue("social log, full stop leftmost: " + line, drawn.StartsWith(".", StringComparison.Ordinal));
                 }
+
+                // A sign directly before a digit belongs to the number in a
+                // label, so "-15" is drawn as "-15", not "15-", after Arabic
+                // text. The field engine keeps the sign as it was: giving it
+                // the digit's type there breaks ToLogical(ToVisual(x)) == x,
+                // so ToVisual still shows "15-", "5+" and so on.
+                foreach (string[] pair in new[]
+                {
+                    new[] { "- حبيبة سابقة: -15", "-15", "15-" },
+                    new[] { "المزاج +5", "+5", "5+" },
+                    new[] { "المزاج \u22125", "\u22125", "5\u2212" },
+                    new[] { "التغيير (-15)", "(-15)", "(15-)" },
+                    new[] { "-5 درجة", "-5", "5-" },
+                    new[] { "من 5-10 أيام", "5-10", "5-10" },
+                    new[] { "الفرق 5 - 3", "3 - 5", "3 - 5" },
+                    new[] { "AK-47", "AK-47", "AK-47" },
+                })
+                {
+                    string normalized = Restored(pair[0]);
+
+                    // The two engines already disagree on a range: Normalize
+                    // draws "5-10" as "10-5" in a right-to-left line and
+                    // ToVisual keeps "5-10". The sign fix must not change
+                    // either.
+                    string normalizedPart = pair[0] == "من 5-10 أيام" ? "10-5" : pair[1];
+                    IsTrue("number sign in Normalize: " + pair[0],
+                        normalized.Contains(normalizedPart));
+
+                    string visual = ArabicText.ToVisual(pair[0], out _);
+                    IsTrue("number sign in ToVisual: " + pair[0],
+                        visual.Contains(pair[2]));
+                    Check("number sign round trip: " + pair[0],
+                        ArabicText.ToLogical(visual, out _), pair[0]);
+                }
+
+                // The field engine must round-trip exactly, signs included.
+                foreach (string text in new[]
+                {
+                    "من 5-", "ا5-", "+1ب", "سيف -1ب", "-5درجة",
+                    "رقم 5- أ", "فصيل 2- الشمال",
+                })
+                {
+                    Check("sign round trip: " + text,
+                        ArabicText.ToLogical(ArabicText.ToVisual(text, out _), out _), text);
+                }
             }
             finally
             {
@@ -286,6 +331,35 @@ namespace ArabicSupport.Tests
                 Check("search فاطمة in mixed label \"" + searchText + "\"",
                     ArabicSearch.Matches(Visual("فاطمة"), labels[2]), true);
             }
+
+            // The game may search on a worker thread, where the normalised
+            // label retry must not run. Plain and drawn labels still match
+            // without it; only a mixed label needs the retry.
+            Check("search drawn query, plain label, no retry",
+                ArabicSearch.Matches(Visual("فولاذ"), "فولاذي", false), true);
+            Check("search drawn query, drawn label, no retry",
+                ArabicSearch.Matches(Visual("فولاذ"), Visual("فولاذ مضغوط"), false), true);
+            Check("search mixed label needs the retry",
+                ArabicSearch.Matches(Visual("فاطمة"), Visual("فولاذ مضغوط") + " فاطمة", false), false);
+            Check("search mixed label with the retry",
+                ArabicSearch.Matches(Visual("فاطمة"), Visual("فولاذ مضغوط") + " فاطمة", true), true);
+
+            // Searches on several threads at once, with different queries, must
+            // not corrupt the cache or the remembered query.
+            string[] queries = { Visual("فولاذ"), Visual("كتاب"), Visual("سلام"), Visual("ذرة") };
+            string[] searchLabels = { "فولاذ مضغوط", Visual("كتاب جديد"), "سلام يا صديقي", Visual("ذرة صفراء") };
+            int searchFailures = 0;
+
+            System.Threading.Tasks.Parallel.For(0, 4000, i =>
+            {
+                int k = i % queries.Length;
+
+                if (!ArabicSearch.Matches(queries[k], searchLabels[k], false) ||
+                    ArabicSearch.Matches(queries[k], searchLabels[(k + 1) % queries.Length], false))
+                    System.Threading.Interlocked.Increment(ref searchFailures);
+            });
+
+            Check("search on several threads at once", searchFailures, 0);
 
         }
 

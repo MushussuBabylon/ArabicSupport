@@ -396,26 +396,44 @@ namespace ArabicSupport.TextInput
             new GenerationalCache<string, string>(MaxCacheEntries, StringComparer.Ordinal);
         private static readonly char[] Separators = { ' ', '\t', '\n' };
 
+        // The game may search on a worker thread, so the cache and the last
+        // query are only touched under this lock.
+        private static readonly object Gate = new object();
+
         private static string lastQuery;
         private static string[] lastQueryWords;
 
         /// <summary>True when every word of the query is in the text.</summary>
         public static bool Matches(string queryVisual, string textVisual)
         {
-            string[] words = QueryWords(queryVisual);
-            if (words.Length == 0)
-                return true;
+            return Matches(queryVisual, textVisual, true);
+        }
 
-            if (WordsIn(words, Skeleton(textVisual)))
-                return true;
+        /// <summary>
+        /// As above. The normalised-label retry is left out when
+        /// <paramref name="allowNormalizeRetry"/> is false, for a search on a
+        /// worker thread: laying a label out as drawn touches caches that are
+        /// not safe to use off the main thread.
+        /// </summary>
+        public static bool Matches(string queryVisual, string textVisual, bool allowNormalizeRetry)
+        {
+            lock (Gate)
+            {
+                string[] words = QueryWords(queryVisual);
+                if (words.Length == 0)
+                    return true;
 
-            // A label that mixes pre-shaped words with ordinary ones, such as
-            // an item plus a typed name, reads wrongly either way round. Lay
-            // it out as it is drawn and try once more.
-            if (!FieldText.HasJoinedArabic(textVisual))
-                return false;
+                if (WordsIn(words, Skeleton(textVisual)))
+                    return true;
 
-            return WordsIn(words, Skeleton(DisplayText.Normalize(textVisual, out _)));
+                // A label that mixes pre-shaped words with ordinary ones, such as
+                // an item plus a typed name, reads wrongly either way round. Lay
+                // it out as it is drawn and try once more.
+                if (!allowNormalizeRetry || !FieldText.HasJoinedArabic(textVisual))
+                    return false;
+
+                return WordsIn(words, Skeleton(DisplayText.Normalize(textVisual, out _)));
+            }
         }
 
         private static bool WordsIn(string[] words, string text)
@@ -442,9 +460,12 @@ namespace ArabicSupport.TextInput
         /// <summary>Forgets the cached skeletons and the current query.</summary>
         public static void ClearCache()
         {
-            Cache.Clear();
-            lastQuery = null;
-            lastQueryWords = null;
+            lock (Gate)
+            {
+                Cache.Clear();
+                lastQuery = null;
+                lastQueryWords = null;
+            }
         }
 
         /// <summary>Reduces text to plain letters so different spellings match.</summary>

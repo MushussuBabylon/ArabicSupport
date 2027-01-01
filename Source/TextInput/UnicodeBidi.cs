@@ -234,6 +234,8 @@ namespace ArabicSupport.TextInput
             if (m == 0)
                 return Array.Empty<int>();
 
+            AttachNumberSigns(text, types);
+
             if (valueAfterColon && paragraphLevel == 1)
                 SeparateValues(text, types);
 
@@ -247,6 +249,39 @@ namespace ArabicSupport.TextInput
             ResolveWhitespaceLevels(types, active, m, paragraphLevel, levels);
 
             return active;
+        }
+
+        /// <summary>
+        /// A "+", "-" or U+2212 directly before a digit, at the start of a
+        /// line or after a space or ( [ { : =, belongs to the number and
+        /// takes the digit's type, so "-15" after Arabic text is drawn as
+        /// "-15", not "15-". A sign between digits, as in "5-10", or after a
+        /// letter, as in "AK-47", is left alone.
+        /// </summary>
+        private static void AttachNumberSigns(string text, BidiClass[] types)
+        {
+            for (int i = 0; i + 1 < text.Length; i++)
+            {
+                char c = text[i];
+
+                if (c != '+' && c != '-' && c != '\u2212')
+                    continue;
+
+                if (types[i + 1] != BidiClass.EN && types[i + 1] != BidiClass.AN)
+                    continue;
+
+                if (i > 0)
+                {
+                    char before = text[i - 1];
+
+                    if (before != ' ' && before != '\t' && before != '\n' &&
+                        before != '(' && before != '[' && before != '{' &&
+                        before != ':' && before != '=')
+                        continue;
+                }
+
+                types[i] = types[i + 1];
+            }
         }
 
         /// <summary>Bidi rules W1-W7.</summary>
