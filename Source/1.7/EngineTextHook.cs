@@ -142,17 +142,22 @@ namespace ArabicSupport.Patches
                 if (processed == null)
                     return;
 
-                if (!reportedFirst)
+                // Never report our own log lines, and queue the reports:
+                // writing to the log while drawing changes the list the
+                // developer log window is reading.
+                bool reportable = __1.IndexOf("[Arabic Support]", StringComparison.Ordinal) < 0;
+
+                if (reportable && !reportedFirst)
                 {
                     reportedFirst = true;
-                    Log.Message("[Arabic Support] The engine hook processed text that had not been drawn through the mod: " +
+                    DeferredLog.Shared.EnqueueMessage("[Arabic Support] The engine hook processed text that had not been drawn through the mod: " +
                                 (__1.Length > 60 ? __1.Substring(0, 60) + "..." : __1));
                 }
 
-                if (__6 && Prefs.DevMode && wrapReports < MaxWrapReports)
+                if (reportable && __6 && Prefs.DevMode && wrapReports < MaxWrapReports)
                 {
                     wrapReports++;
-                    Log.Message("[Arabic Support] The engine hook broke a text at width " + __0.width.ToString("0.#") +
+                    DeferredLog.Shared.EnqueueMessage("[Arabic Support] The engine hook broke a text at width " + __0.width.ToString("0.#") +
                                 " into " + LabelLayout.CountLines(processed) + " lines: " +
                                 (__1.Length > 40 ? __1.Substring(0, 40) + "..." : __1));
                 }
@@ -163,7 +168,7 @@ namespace ArabicSupport.Patches
             catch (Exception ex)
             {
                 failed = true;
-                Log.ErrorOnce("[Arabic Support] Processing text in the engine hook failed: " + ex, 102783477);
+                DeferredLog.Shared.EnqueueErrorOnce("[Arabic Support] Processing text in the engine hook failed: " + ex, 102783477);
             }
         }
 

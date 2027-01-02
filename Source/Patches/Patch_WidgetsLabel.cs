@@ -39,7 +39,7 @@ namespace ArabicSupport.Patches
             }
             catch (Exception ex)
             {
-                Log.ErrorOnce($"[Arabic Support] Widgets.Label failed: {ex}", 102783451);
+                DeferredLog.Shared.EnqueueErrorOnce($"[Arabic Support] Widgets.Label failed: {ex}", 102783451);
             }
         }
 
@@ -50,7 +50,11 @@ namespace ArabicSupport.Patches
         {
             try
             {
-                if (ReferenceEquals(original, drawn) || drawn.IndexOf('\n') < 0)
+                // Text that already had line breaks was not wrapped by us,
+                // and our own log lines are never reported.
+                if (ReferenceEquals(original, drawn) || drawn.IndexOf('\n') < 0 ||
+                    original.IndexOf('\n') >= 0 ||
+                    original.IndexOf("[Arabic Support]", StringComparison.Ordinal) >= 0)
                     return;
 
                 float line = Text.LineHeightOf(Text.Font);
@@ -64,7 +68,7 @@ namespace ArabicSupport.Patches
                 int margin = settings != null ? settings.wrapMargin : 0;
                 float whole = Text.CalcSize(original).x;
 
-                Log.Warning(
+                DeferredLog.Shared.EnqueueWarning(
                     "[Arabic Support] This label was wrapped into several lines, but its box is only one line high, " +
                     "so everything after the first line is cut off. " +
                     $"Box: {boxWidth:0.##}px wide, {boxHeight:0.##}px high (one {Text.Font} line is {line:0.##}px). " +

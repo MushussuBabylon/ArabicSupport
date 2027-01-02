@@ -32,6 +32,7 @@ namespace ArabicSupport.Patches
         {
             try
             {
+                Patch_RootOnGUI.FlushDeferredLog();
                 FontManager.OnGUITick();
                 KeyedHook.TryRun();
                 EngineTextHook.TryInstall();

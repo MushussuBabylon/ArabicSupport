@@ -2,6 +2,7 @@
 namespace ArabicSupport.Patches
 {
     using System;
+    using ArabicSupport.Core;
     using ArabicSupport.Fonts;
     using HarmonyLib;
     using Verse;
@@ -25,10 +26,35 @@ namespace ArabicSupport.Patches
         }
 #endif
 
+        /// <summary>
+        /// Writes log messages queued while drawing. Writing them during
+        /// drawing changes the list the developer log window is reading, and
+        /// the game throws "Collection was modified".
+        /// </summary>
+        internal static void FlushDeferredLog()
+        {
+            foreach (DeferredLogEntry entry in DeferredLog.Shared.Drain())
+            {
+                switch (entry.Kind)
+                {
+                    case DeferredLogKind.Warning:
+                        Log.Warning(entry.Message);
+                        break;
+                    case DeferredLogKind.ErrorOnce:
+                        Log.ErrorOnce(entry.Message, entry.ErrorOnceId);
+                        break;
+                    default:
+                        Log.Message(entry.Message);
+                        break;
+                }
+            }
+        }
+
         public static void Prefix()
         {
             try
             {
+                FlushDeferredLog();
                 FontManager.OnGUITick();
                 KeyedHook.TryRun();
 #if V1_7

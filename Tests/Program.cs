@@ -42,6 +42,8 @@ namespace ArabicSupport.Tests
             FieldTextTests();
             RulePackOrderTests();
             MixedLineTests();
+            RecipeTooltipTests();
+            DeferredLogTests();
 
             Console.WriteLine();
             Console.WriteLine(failures == 0
@@ -49,6 +51,61 @@ namespace ArabicSupport.Tests
                 : $"{failures} of {checks} checks FAILED.");
 
             return failures == 0 ? 0 : 1;
+        }
+
+        private static void RecipeTooltipTests()
+        {
+            Section("recipe tooltip heading");
+
+            var heading = new RecipeTooltipHeading();
+            string replaces = "<color=#ff0000>يستبدل: </color>";
+            string replacesTitle = "<b>يستبدل: </b>";
+
+            // The heading is held, not drawn.
+            IsTrue("recipe heading held", heading.TryHold(replaces, replaces, replacesTitle));
+            IsTrue("recipe heading is held", heading.HasHeldHeading);
+
+            // The next text comes out as heading + text, drawn as one label.
+            IsTrue("recipe heading joined", heading.TryJoin("الذراع", out string joined));
+            Check("recipe heading + names", joined, replaces + "الذراع");
+            IsTrue("recipe heading cleared after join", !heading.HasHeldHeading);
+
+            // The other heading form is held too.
+            IsTrue("recipe title heading held", heading.TryHold(replacesTitle, replaces, replacesTitle));
+            IsTrue("recipe title heading joined", heading.TryJoin("الساق", out joined));
+            Check("recipe title heading + names", joined, replacesTitle + "الساق");
+
+            // Other text is untouched: not held, not joined.
+            IsTrue("recipe other heading untouched",
+                !heading.TryHold("المكونات: ", replaces, replacesTitle));
+            IsTrue("recipe other text not joined", !heading.TryJoin("المكونات: ", out joined));
+            Check("recipe other text unchanged", joined, "المكونات: ");
+
+            // Reset clears a held heading, so it cannot leak into the next tooltip.
+            IsTrue("recipe heading held before reset", heading.TryHold(replaces, replaces, replacesTitle));
+            heading.Reset();
+            IsTrue("recipe reset clears held heading", !heading.HasHeldHeading);
+            IsTrue("recipe no join after reset", !heading.TryJoin("الذراع", out joined));
+            Check("recipe text unchanged after reset", joined, "الذراع");
+        }
+
+        private static void DeferredLogTests()
+        {
+            Section("deferred log");
+
+            var log = new DeferredLog();
+            log.EnqueueMessage("first");
+            log.EnqueueWarning("second");
+            log.EnqueueErrorOnce("third", 123);
+
+            var drained = log.Drain();
+            Check("deferred log count", drained.Count, 3);
+            Check("deferred log order", drained[0].Message + "," + drained[1].Message + "," + drained[2].Message,
+                "first,second,third");
+            Check("deferred log kinds", drained[0].Kind + "," + drained[1].Kind + "," + drained[2].Kind,
+                "Message,Warning,ErrorOnce");
+            Check("deferred log error once id", drained[2].ErrorOnceId, 123);
+            Check("deferred log empty after drain", log.Drain().Count, 0);
         }
 
         private static void ParagraphDirectionTests()
